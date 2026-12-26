@@ -74,7 +74,8 @@ def main() -> int:
         report.check("no <img>", "<img" not in html.lower())
 
         ids = set(re.findall(r'id="([^"]+)"', html))
-        wanted = set(re.findall(r'\$\("([^"]+)"\)', (ROOT / "tools" / "phone" / "player.js").read_text()))
+        wanted = set(re.findall(r'\$\("([^"]+)"\)',
+                                (ROOT / "tools" / "phone" / "player.js").read_text(encoding="utf-8")))
         report.check("every element the player looks up exists", wanted <= ids,
                      str(sorted(wanted - ids)))
 
@@ -157,6 +158,58 @@ def main() -> int:
                          story["stunt_count"] == sum(
                              1 for s in steps if "action" in s or "actionPath" in s)
                          and story["clip_count"] == sum(1 for s in steps if "speak" in s))
+
+        print("\n-- the two-robot duet is the generated routine --")
+        duet = data["duet"]
+        duet_source = json.loads(
+            (ROOT / "routines" / "duet_weihnachten.json").read_text(encoding="utf-8"))
+        duet_manifest = json.loads(
+            (ROOT / "build" / "duet" / "manifest.json").read_text(encoding="utf-8"))
+        report.check("duet beats are byte-identical to the routine",
+                     duet["beats"] == duet_source["beats"])
+        report.check("duet roles match the routine",
+                     duet["roles"] == duet_source["roles"])
+        report.check("duet beat count matches",
+                     duet["beat_count"] == len(duet_source["beats"]))
+        report.check("duet clip range matches the manifest",
+                     duet["clip_range"] == duet_manifest["clip_range"])
+        wanted_captions = {
+            c["id"]: f"{c['speaker']} — {c['text']}"
+            for c in duet_manifest["clips"]
+        }
+        report.check("every duet clip has its own caption",
+                     duet["captions"] == wanted_captions,
+                     str(sorted(duet["captions"].items() ^ wanted_captions.items())))
+        duet_steps = [s for b in duet["beats"] for r in ("A", "B") for s in b[r]]
+        report.check("every beat has both roles",
+                     all(set(b) == {"A", "B"} for b in duet["beats"]))
+        bad_actions = [s["action"] for s in duet_steps
+                       if "action" in s and
+                       data["actions"].get(s["action"]) !=
+                       spec.actions()[s["action"]]["path"]]
+        report.check("duet actions resolve to spec paths", not bad_actions,
+                     str(bad_actions))
+        bad_paths = [s["actionPath"] for s in duet_steps
+                     if "actionPath" in s and
+                     not re.fullmatch(r"[A-Za-z]+/[^/]+", str(s["actionPath"]))]
+        report.check("duet card paths are Folder/name", not bad_paths, str(bad_paths))
+        report.check("duet clips are numeric 02/ ids",
+                     all(re.fullmatch(r"02/\d+", s["speak"])
+                         for s in duet_steps if "speak" in s))
+        report.check("every duet stunt has a grace",
+                     all(s.get("grace") for s in duet_steps
+                         if "action" in s or "actionPath" in s))
+        duet_move_paths = {m["path"] for m in data["moves"]}
+        clone_paths = {v.removesuffix(".sh") for v in
+                       duet_manifest["silent_clones"].values()}
+        report.check("every silent clone used in the duet is in the moves menu",
+                     clone_paths <= duet_move_paths,
+                     str(sorted(clone_paths - duet_move_paths)))
+        expected = max(max(sum(float(s.get("wait", 0)) for s in b[r])
+                           for r in ("A", "B")) for b in duet["beats"])
+        report.check("duet expected duration matches the beat waits",
+                     abs(duet["expected"] - round(expected, 2)) < 0.01,
+                     f"{duet['expected']} vs {expected:.2f}")
 
         print("\n-- the moves menu covers everything the phone can play --")
         moves = data["moves"]

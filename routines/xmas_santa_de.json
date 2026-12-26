@@ -1,0 +1,7 @@
+{
+  "name": "xmas_santa_de",
+  "description": "Christmas performance (Deutsch): Wave Hands + Swing Arms + Robot Talk + Wave Hands (factory, complete, in order) concatenated in one card script, SpeAction/xmas_santa_de.sh. Only the first audio tag is set to 0x58 (11/088.mp3, Der Weihnachtsmann kommt - German vocals Katja/Conrad on the Santa backing); interior audio/end tags neutralised to fcfc; all pose/speed/flag bytes are factory. 85 records, ~107s.",
+  "steps": [
+    { "actionPath": "SpeAction/xmas_santa_de", "grace": 130 }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "name": "story_first_boot_de",
+  "description": "Deutsche Fassung von First Boot: generierte Erz\u00e4hlung (Katja, de-DE) plus Werkstunts. 02/*.mp3 (1001+) zuerst auf die Karte kopieren.",
+  "steps": [
+    {
+      "speak": "02/1001"
+    },
+    {
+      "wait": 1.41
+    },
+    {
+      "speak": "02/1002"
+    },
+    {
+      "wait": 4.34
+    },
+    {
+      "action": "Say Hello",
+      "grace": 21.5
+    },
+    {
+      "speak": "02/1003"
+    },
+    {
+      "wait": 4.01
+    },
+    {
+      "wait": 1.99
+    },
+    {
+      "action": "Crazy",
+      "grace": 20.1
+    },
+    {
+      "speak": "02/1004"
+    },
+    {
+      "wait": 1.85
+    },
+    {
+      "wait": 4.15
+    },
+    {
+      "action": "Kung Fu",
+      "grace": 24.9
+    },
+    {
+      "speak": "02/1005"
+    },
+    {
+      "wait": 1.86
+    },
+    {
+      "wait": 4.14
+    },
+    {
+      "action": "Do Cat Meows",
+      "grace": 21.3
+    },
+    {
+      "speak": "02/1006"
+    },
+    {
+      "wait": 4.51
+    },
+    {
+      "speak": "02/1007"
+    },
+    {
+      "wait": 2.36
+    },
+    {
+      "action": "Lay Down",
+      "grace": 30.2
+    },
+    {
+      "speak": "02/1008"
+    },
+    {
+      "wait": 1.43
+    },
+    {
+      "speak": "02/1009"
+    },
+    {
+      "wait": 2.23
+    },
+    {
+      "wait": 2.34
+    },
+    {
+      "action": "Play Dead",
+      "grace": 31.8
+    },
+    {
+      "speak": "02/1010"
+    },
+    {
+      "wait": 5.99
+    },
+    {
+      "speak": "02/1011"
+    },
+    {
+      "wait": 3.08
+    },
+    {
+      "action": "Open Fire",
+      "grace": 28.9
+    },
+    {
+      "speak": "02/1012"
+    },
+    {
+      "wait": 3.2
+    },
+    {
+      "speak": "02/1013"
+    },
+    {
+      "wait": 1.15
+    },
+    {
+      "wait": 1.65
+    },
+    {
+      "action": "Celebrate",
+      "grace": 21.7
+    },
+    {
+      "speak": "02/1014"
+    },
+    {
+      "wait": 2.04
+    },
+    {
+      "wait": 3.96
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1015"
+    },
+    {
+      "wait": 1.61
+    }
+  ]
+}

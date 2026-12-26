@@ -1,0 +1,284 @@
+{
+  "name": "story_bremen_de",
+  "description": "Das Grimm-M\u00e4rchen auf Deutsch: Esel, Hund, Katze, Hahn und R\u00e4uber (Conrad / Katja). 02/*.mp3 (1401+) zuerst auf die Karte kopieren.",
+  "steps": [
+    {
+      "speak": "02/1401"
+    },
+    {
+      "wait": 1.15
+    },
+    {
+      "speak": "02/1402"
+    },
+    {
+      "wait": 11.6
+    },
+    {
+      "speak": "02/1403"
+    },
+    {
+      "wait": 9.78
+    },
+    {
+      "action": "Wave Hands",
+      "grace": 23.3
+    },
+    {
+      "speak": "02/1404"
+    },
+    {
+      "wait": 5.73
+    },
+    {
+      "speak": "02/1405"
+    },
+    {
+      "wait": 4.49
+    },
+    {
+      "speak": "02/1406"
+    },
+    {
+      "wait": 6.75
+    },
+    {
+      "speak": "02/1407"
+    },
+    {
+      "wait": 7.5
+    },
+    {
+      "action": "Do Dog Barks",
+      "grace": 22.0
+    },
+    {
+      "speak": "02/1408"
+    },
+    {
+      "wait": 3.63
+    },
+    {
+      "speak": "02/1409"
+    },
+    {
+      "wait": 3.48
+    },
+    {
+      "speak": "02/1410"
+    },
+    {
+      "wait": 4.38
+    },
+    {
+      "speak": "02/1411"
+    },
+    {
+      "wait": 8.66
+    },
+    {
+      "action": "Do Cat Meows",
+      "grace": 21.3
+    },
+    {
+      "speak": "02/1412"
+    },
+    {
+      "wait": 3.66
+    },
+    {
+      "speak": "02/1413"
+    },
+    {
+      "wait": 3.55
+    },
+    {
+      "speak": "02/1414"
+    },
+    {
+      "wait": 3.07
+    },
+    {
+      "speak": "02/1415"
+    },
+    {
+      "wait": 6.42
+    },
+    {
+      "action": "Say Hello",
+      "grace": 21.5
+    },
+    {
+      "speak": "02/1416"
+    },
+    {
+      "wait": 5.95
+    },
+    {
+      "speak": "02/1417"
+    },
+    {
+      "wait": 7.62
+    },
+    {
+      "action": "Mountain Running",
+      "grace": 27.8
+    },
+    {
+      "speak": "02/1418"
+    },
+    {
+      "wait": 7.48
+    },
+    {
+      "speak": "02/1419"
+    },
+    {
+      "wait": 3.94
+    },
+    {
+      "speak": "02/1420"
+    },
+    {
+      "wait": 5.82
+    },
+    {
+      "speak": "02/1421"
+    },
+    {
+      "wait": 5.44
+    },
+    {
+      "speak": "02/1422"
+    },
+    {
+      "wait": 10.14
+    },
+    {
+      "action": "Crazy",
+      "grace": 20.1
+    },
+    {
+      "speak": "02/1423"
+    },
+    {
+      "wait": 5.73
+    },
+    {
+      "wait": 0.27
+    },
+    {
+      "action": "Battle State",
+      "grace": 16.8
+    },
+    {
+      "speak": "02/1424"
+    },
+    {
+      "wait": 7.56
+    },
+    {
+      "speak": "02/1425"
+    },
+    {
+      "wait": 7.93
+    },
+    {
+      "action": "Play Cool",
+      "grace": 23.9
+    },
+    {
+      "speak": "02/1426"
+    },
+    {
+      "wait": 7.29
+    },
+    {
+      "speak": "02/1427"
+    },
+    {
+      "wait": 6.75
+    },
+    {
+      "speak": "02/1428"
+    },
+    {
+      "wait": 5.63
+    },
+    {
+      "speak": "02/1429"
+    },
+    {
+      "wait": 4.98
+    },
+    {
+      "speak": "02/1430"
+    },
+    {
+      "wait": 0.85
+    },
+    {
+      "speak": "02/1431"
+    },
+    {
+      "wait": 4.6
+    },
+    {
+      "speak": "02/1432"
+    },
+    {
+      "wait": 0.8
+    },
+    {
+      "speak": "02/1433"
+    },
+    {
+      "wait": 3.18
+    },
+    {
+      "speak": "02/1434"
+    },
+    {
+      "wait": 0.97
+    },
+    {
+      "action": "Yield",
+      "grace": 20.9
+    },
+    {
+      "speak": "02/1435"
+    },
+    {
+      "wait": 8.7
+    },
+    {
+      "speak": "02/1436"
+    },
+    {
+      "wait": 8.38
+    },
+    {
+      "action": "Celebrate",
+      "grace": 21.7
+    },
+    {
+      "speak": "02/1437"
+    },
+    {
+      "wait": 4.9
+    },
+    {
+      "wait": 1.1
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1438"
+    },
+    {
+      "wait": 0.83
+    }
+  ]
+}

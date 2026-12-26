@@ -1,0 +1,163 @@
+{
+  "name": "story_grimm_de",
+  "description": "Das Grimm-M\u00e4rchen auf Deutsch mit zwei Sprechern (Katja / Conrad) und dem verzauberten Fisch. 02/*.mp3 (1201+) zuerst auf die Karte kopieren.",
+  "steps": [
+    {
+      "speak": "02/1201"
+    },
+    {
+      "wait": 3.65
+    },
+    {
+      "speak": "02/1202"
+    },
+    {
+      "wait": 10.01
+    },
+    {
+      "speak": "02/1203"
+    },
+    {
+      "wait": 6.0
+    },
+    {
+      "action": "Wave Hands",
+      "grace": 23.3
+    },
+    {
+      "speak": "02/1204"
+    },
+    {
+      "wait": 4.91
+    },
+    {
+      "wait": 1.09
+    },
+    {
+      "action": "Say Hello",
+      "grace": 21.5
+    },
+    {
+      "speak": "02/1205"
+    },
+    {
+      "wait": 13.49
+    },
+    {
+      "actionPath": "SpeAction/shake head",
+      "grace": 19.5
+    },
+    {
+      "speak": "02/1206"
+    },
+    {
+      "wait": 5.09
+    },
+    {
+      "speak": "02/1207"
+    },
+    {
+      "wait": 8.39
+    },
+    {
+      "speak": "02/1208"
+    },
+    {
+      "wait": 6.49
+    },
+    {
+      "action": "Celebrate",
+      "grace": 21.7
+    },
+    {
+      "speak": "02/1209"
+    },
+    {
+      "wait": 6.89
+    },
+    {
+      "speak": "02/1210"
+    },
+    {
+      "wait": 6.61
+    },
+    {
+      "action": "Play Cool",
+      "grace": 23.9
+    },
+    {
+      "speak": "02/1211"
+    },
+    {
+      "wait": 9.55
+    },
+    {
+      "speak": "02/1212"
+    },
+    {
+      "wait": 5.95
+    },
+    {
+      "action": "Battle State",
+      "grace": 16.8
+    },
+    {
+      "speak": "02/1213"
+    },
+    {
+      "wait": 7.57
+    },
+    {
+      "speak": "02/1214"
+    },
+    {
+      "wait": 5.37
+    },
+    {
+      "action": "Mountain Running",
+      "grace": 27.8
+    },
+    {
+      "speak": "02/1215"
+    },
+    {
+      "wait": 6.31
+    },
+    {
+      "action": "Back Flip",
+      "grace": 21.5
+    },
+    {
+      "speak": "02/1216"
+    },
+    {
+      "wait": 7.62
+    },
+    {
+      "speak": "02/1217"
+    },
+    {
+      "wait": 10.63
+    },
+    {
+      "action": "Play Dead",
+      "grace": 31.8
+    },
+    {
+      "speak": "02/1218"
+    },
+    {
+      "wait": 9.84
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1219"
+    },
+    {
+      "wait": 0.83
+    }
+  ]
+}

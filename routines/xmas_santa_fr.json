@@ -1,0 +1,7 @@
+{
+  "name": "xmas_santa_fr",
+  "description": "Christmas performance (French): Wave Hands (factory) + Swing Arms (factory) + Robot Talk (factory) + Wave Hands (factory) concatenated in one card script, SpeAction/xmas_santa_fr.sh. Only the first audio tag is set to 0x54 (11/084.mp3, Santa Claus Is Coming To Town - French vocals); interior audio tags neutralised to fcfc; interior fbfb end-markers neutralised to fcfc; all pose/speed/flag bytes are factory. 85 records, ~107s. Build with `python tools/christmas.py --dance \"Wave Hands + Swing Arms + Robot Talk + Wave Hands\" --song santa_fr` then retag/copy as 084.",
+  "steps": [
+    { "actionPath": "SpeAction/xmas_santa_fr", "grace": 130 }
+  ]
+}

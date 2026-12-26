@@ -1,0 +1,94 @@
+{
+  "name": "story_corbeau_de",
+  "description": "La Fontaines Fabel auf Deutsch mit Rabe (Conrad, gefiltert) und Fuchs (Katja). 02/*.mp3 (1601+) zuerst auf die Karte kopieren.",
+  "steps": [
+    {
+      "speak": "02/1601"
+    },
+    {
+      "wait": 4.92
+    },
+    {
+      "speak": "02/1602"
+    },
+    {
+      "wait": 4.22
+    },
+    {
+      "speak": "02/1603"
+    },
+    {
+      "wait": 4.33
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1604"
+    },
+    {
+      "wait": 6.62
+    },
+    {
+      "speak": "02/1605"
+    },
+    {
+      "wait": 4.24
+    },
+    {
+      "speak": "02/1606"
+    },
+    {
+      "wait": 3.07
+    },
+    {
+      "action": "Wave Hands",
+      "grace": 23.3
+    },
+    {
+      "speak": "02/1607"
+    },
+    {
+      "wait": 4.22
+    },
+    {
+      "speak": "02/1608"
+    },
+    {
+      "wait": 3.92
+    },
+    {
+      "speak": "02/1609"
+    },
+    {
+      "wait": 0.8
+    },
+    {
+      "speak": "02/1610"
+    },
+    {
+      "wait": 4.68
+    },
+    {
+      "action": "Play Cool",
+      "grace": 23.9
+    },
+    {
+      "speak": "02/1611"
+    },
+    {
+      "wait": 6.65
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1612"
+    },
+    {
+      "wait": 0.83
+    }
+  ]
+}

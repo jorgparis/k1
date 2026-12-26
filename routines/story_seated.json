@@ -3,7 +3,7 @@
   "description": "Un conte assis : le robot s'assoit, raconte en trois voix, tourne la t\u00eate vers son public entre chaque r\u00e9plique, puis se rel\u00e8ve. Les mouvements de t\u00eate sont aussi ce qui maintient la pose : le record assis est transitoire et retombe si on ne le redemande pas toutes les ~5 s. N\u00e9cessite les 02/*.mp3 (901+) et les scripts sit / stand / sit look left / sit look right / sit show hand sur la carte. Ne pas d\u00e9sactiver autoStand.",
   "steps": [
     {
-      "actionPath": "SpeAction/sit",
+      "actionPath": "SpeAction/sit music",
       "grace": 22.6
     },
     {
@@ -107,7 +107,7 @@
       "grace": 16.4
     },
     {
-      "actionPath": "SpeAction/stand",
+      "actionPath": "SpeAction/stand music",
       "grace": 25.1
     }
   ]

@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT / ".audio-libs"))
 
 from k1lib import spec  # noqa: E402
 import pitch_shifter  # noqa: E402
+from story_de import GERMAN_STORIES  # noqa: E402
 
 BUILD = ROOT / "build" / "story"
 WORK = BUILD / "_work"           # intermediates: SAPI wavs, the ps1, the mix
@@ -434,7 +435,13 @@ SEATED_CAST = {
 }
 
 SEATED = [
-    ("actionPath", "SpeAction/sit"),
+    # `sit music` / `stand music` are byte-identical to `sit` / `stand` except
+    # for the record-0 audio tag 0b5b (11/091.mp3, a 10.1 s faded excerpt of
+    # the Santa show track). The tag starts the Santa music as the robot sits
+    # down and again as it stands up at the end, where it fades out with the
+    # movement. The first `speak` narration frame cuts the opening track, and
+    # every interior look/show hand stays fcfc, so the story itself is silent.
+    ("actionPath", "SpeAction/sit music"),
     ("say", "Asseyez-vous. Je vais vous raconter une histoire.", "narrator"),
     ("renew", "left"),
     ("say", "Une chèvre avait sept chevreaux.", "narrator"),
@@ -457,7 +464,7 @@ SEATED = [
     ("renew", "right"),
     ("say", "Et les sept chevreaux ne lui ouvrirent pas. Fin.", "narrator"),
     ("renew", "left"),
-    ("actionPath", "SpeAction/stand"),
+    ("actionPath", "SpeAction/stand music"),
 ]
 
 # La Fontaine, public domain. A two-character fable: the raven is Paul dropped
@@ -761,6 +768,9 @@ STORIES = {
         "clocks": {
             "SpeAction/sit": 7625,
             "SpeAction/stand": 10094,
+            # Same motion and clock as the silent pair; only the audio tag differs.
+            "SpeAction/sit music": 7625,
+            "SpeAction/stand music": 10094,
             "SpeAction/sit look left": 1375,
             "SpeAction/sit look right": 1375,
             # Measured 2026-11-10: progress-100 at 3578 ms, watched at the
@@ -807,6 +817,9 @@ STORIES = {
                        "muette et seules les cascades jouent.",
     },
 }
+
+# German versions are additional slots, never replacements.
+STORIES.update(GERMAN_STORIES)
 
 TITLE = "First Boot"
 STORY_TABLE = STORY
@@ -876,7 +889,14 @@ $net.CopyTo($fs); $fs.Close(); $stream.Dispose()
 
 
 def say(text: str, out: Path, voice: str = VOICE, rate: int = RATE) -> None:
-    """Synthesise one line with a SAPI voice, straight to 44.1 kHz mono."""
+    """Synthesise one line with a SAPI voice, straight to 44.1 kHz mono.
+
+    `edge:<name>` selects an installed-free Microsoft neural voice via edge-tts
+    (used for German, since Windows here has only en-US and fr-FR SAPI voices).
+    """
+    if voice.startswith("edge:"):
+        say_edge(text, out, voice[5:], rate)
+        return
     out.parent.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
     script = WORK / "_say.ps1"
@@ -894,6 +914,40 @@ def say(text: str, out: Path, voice: str = VOICE, rate: int = RATE) -> None:
         ],
         check=True, capture_output=True,
     )
+
+
+def say_edge(text: str, out: Path, voice: str, rate: int = 0) -> None:
+    """Synthesise with a Microsoft neural voice (edge-tts), 44.1 kHz mono.
+
+    Network-backed and cached in build/_edge_cache so repeat builds of the same
+    line do not hit the service again. `rate` uses the same -10..10 scale as
+    SAPI, mapped to edge-tts's -50%..+50% rate.
+    """
+    import asyncio
+    import hashlib
+    import edge_tts
+    import imageio_ffmpeg
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cache = ROOT / "build" / "_edge_cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha1(f"{voice}|{rate}|{text}".encode("utf-8")).hexdigest()[:16]
+    wav = cache / f"{key}.wav"
+    if not wav.exists():
+        mp3 = cache / f"{key}.mp3"
+        pct = int(round(rate * 5))
+        kw = {"rate": f"{pct:+d}%"} if pct else {}
+        async def synth() -> None:
+            await edge_tts.Communicate(text, voice, **kw).save(str(mp3))
+        asyncio.run(synth())
+        subprocess.run(
+            [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
+             "-i", str(mp3), "-ac", "1", "-ar", str(RATE_HZ),
+             "-c:a", "pcm_s16le", str(wav)],
+            check=True, capture_output=True,
+        )
+        mp3.unlink(missing_ok=True)
+    shutil.copy2(wav, out)
 
 
 def say_onecore(text: str, out: Path, voice: str, rate: int = 0,
@@ -1578,7 +1632,8 @@ def main() -> int:
             label, detail = "wait", f"{duration:.2f}s"
         elif kind == "say":
             cast = CAST.get(who or "narrator") or {
-                "engine": "sapi", "voice": VOICE, "rate": RATE, "label": ""}
+                "engine": "edge" if VOICE.startswith("edge:") else "sapi",
+                "voice": VOICE, "rate": RATE, "label": ""}
             sample_path = WORK / f"_say_{next_id}.wav"
             if cast.get("engine") == "onecore":
                 say_onecore(payload, sample_path, cast["voice"],

@@ -1,0 +1,7 @@
+{
+  "name": "xmas_cal",
+  "description": "Clock check for the Christmas show: a head nod on every beat for 8 bars, with the legs, knees, ankles and feet held still. The SD card must carry SpeAction/xmas_cal.sh and 11/084.mp3 from `python tools/christmas.py --cal`; the script's first record starts that track. Run it on the floor, then save the result with `k1ctl.py actionPath SpeAction/xmas_cal --grace 20 --json build/xmas/cal/trace.json`.",
+  "steps": [
+    { "actionPath": "SpeAction/xmas_cal", "grace": 30 }
+  ]
+}

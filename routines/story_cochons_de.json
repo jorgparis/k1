@@ -1,0 +1,205 @@
+{
+  "name": "story_cochons_de",
+  "description": "Die drei kleinen Schweinchen auf Deutsch mit f\u00fcnf Rollen (Katja / Conrad, Tonh\u00f6hen versetzt). 02/*.mp3 (1701+) zuerst auf die Karte kopieren.",
+  "steps": [
+    {
+      "speak": "02/1701"
+    },
+    {
+      "wait": 6.34
+    },
+    {
+      "speak": "02/1702"
+    },
+    {
+      "wait": 3.84
+    },
+    {
+      "action": "Say Hello",
+      "grace": 21.5
+    },
+    {
+      "speak": "02/1703"
+    },
+    {
+      "wait": 2.75
+    },
+    {
+      "speak": "02/1704"
+    },
+    {
+      "wait": 3.45
+    },
+    {
+      "action": "Wave Hands",
+      "grace": 23.3
+    },
+    {
+      "speak": "02/1705"
+    },
+    {
+      "wait": 3.43
+    },
+    {
+      "speak": "02/1706"
+    },
+    {
+      "wait": 6.75
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1707"
+    },
+    {
+      "wait": 4.0
+    },
+    {
+      "speak": "02/1708"
+    },
+    {
+      "wait": 4.26
+    },
+    {
+      "action": "Play Cool",
+      "grace": 23.9
+    },
+    {
+      "speak": "02/1709"
+    },
+    {
+      "wait": 3.3
+    },
+    {
+      "speak": "02/1710"
+    },
+    {
+      "wait": 9.33
+    },
+    {
+      "speak": "02/1711"
+    },
+    {
+      "wait": 3.56
+    },
+    {
+      "speak": "02/1712"
+    },
+    {
+      "wait": 7.26
+    },
+    {
+      "speak": "02/1713"
+    },
+    {
+      "wait": 0.85
+    },
+    {
+      "speak": "02/1714"
+    },
+    {
+      "wait": 5.55
+    },
+    {
+      "speak": "02/1715"
+    },
+    {
+      "wait": 3.33
+    },
+    {
+      "speak": "02/1716"
+    },
+    {
+      "wait": 9.33
+    },
+    {
+      "speak": "02/1717"
+    },
+    {
+      "wait": 3.79
+    },
+    {
+      "speak": "02/1718"
+    },
+    {
+      "wait": 7.26
+    },
+    {
+      "speak": "02/1719"
+    },
+    {
+      "wait": 0.8
+    },
+    {
+      "speak": "02/1720"
+    },
+    {
+      "wait": 6.35
+    },
+    {
+      "speak": "02/1721"
+    },
+    {
+      "wait": 5.45
+    },
+    {
+      "speak": "02/1722"
+    },
+    {
+      "wait": 9.33
+    },
+    {
+      "speak": "02/1723"
+    },
+    {
+      "wait": 5.92
+    },
+    {
+      "speak": "02/1724"
+    },
+    {
+      "wait": 6.27
+    },
+    {
+      "action": "Crazy",
+      "grace": 20.1
+    },
+    {
+      "speak": "02/1725"
+    },
+    {
+      "wait": 5.97
+    },
+    {
+      "speak": "02/1726"
+    },
+    {
+      "wait": 2.4
+    },
+    {
+      "speak": "02/1727"
+    },
+    {
+      "wait": 5.24
+    },
+    {
+      "action": "Celebrate",
+      "grace": 21.7
+    },
+    {
+      "wait": 6.0
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1728"
+    },
+    {
+      "wait": 0.83
+    }
+  ]
+}

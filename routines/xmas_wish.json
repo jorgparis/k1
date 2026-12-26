@@ -1,0 +1,7 @@
+{
+  "name": "xmas_wish",
+  "description": "Christmas performance (EN): Wave Hands + Swing Arms + Left Kick + Right Kick + Robot Talk + Left Kick + Right Kick + Wave Hands (factory, complete, in order) concatenated in one card script, SpeAction/xmas_wish.sh. Only the first audio tag is set to 0x56 (11/086.mp3, We Wish You a Merry Christmas - EN synth/SAPI vocals, distinct backing from Santa); interior audio/end tags neutralised to fcfc; all pose/speed/flag bytes are factory. 109 records, ~129s.",
+  "steps": [
+    { "actionPath": "SpeAction/xmas_wish", "grace": 160 }
+  ]
+}

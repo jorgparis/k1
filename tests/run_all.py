@@ -18,6 +18,7 @@ SUITES = [
     ("seated story and renewal rule", ["test_seated.py"]),
     ("post-chalk pitch shifter", ["test_pitch.py"]),
     ("phone player (Web Bluetooth page)", ["test_phone.py"]),
+    ("two-robot German Christmas duet", ["test_duet.py"]),
 ]
 
 

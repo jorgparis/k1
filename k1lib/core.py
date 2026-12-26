@@ -90,6 +90,11 @@ STEP_INTENTS = {
     "actionPath": lambda s: ("actionPath", {
         "path": s["actionPath"],
         **({"strict": True} if s.get("strict") else {}),
+        # A spec-unknown path has no clock, so its deadline falls back to the
+        # short UNKNOWN_ACTION_MS. A long custom script (a whole song) has to
+        # say how long it really is or the routine will call it a timeout and
+        # stop while the robot is still dancing.
+        **({"grace_s": float(s["grace"])} if "grace" in s else {}),
     }),
     # Ramped joint motion: a pose reached in steps of at most `maxStep` counts,
     # instead of one 17-joint jump. The gentlest way to move joints on purpose.
@@ -1069,6 +1074,7 @@ class RobotCore:
 
     async def i_routine(self, steps: Iterable, gap: float = 0.35, **_) -> dict:
         played: list[str] = []
+        results: list[dict] = []
         for i, step in enumerate(steps, 1):
             if isinstance(step, str):
                 step = {"action": step}
@@ -1096,8 +1102,9 @@ class RobotCore:
                     f"robot is idle."
                 )
             played.append(method)
+            results.append(result if isinstance(result, dict) else {"result": result})
             await self._nap(gap)
-        return {"steps": len(played), "played": played}
+        return {"steps": len(played), "played": played, "results": results}
 
     # -- dispatch ----------------------------------------------------------
     HANDLERS = {

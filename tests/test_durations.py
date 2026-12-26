@@ -162,7 +162,8 @@ def main() -> int:
     print("\n-- named speakers resolve in the story cast --")
     for key, plan in story_tool.STORIES.items():
         cast = plan.get("cast", {})
-        named = [b[2] for b in plan["table"] if len(b) > 2 and b[2]]
+        named = [b[2] for b in plan["table"]
+                 if b[0] == "say" and len(b) > 2 and b[2]]
         unknown = sorted({who for who in named if who not in cast})
         report.check(f"{key}: every named speaker is in the cast",
                      not unknown, str(unknown))

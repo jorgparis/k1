@@ -1,0 +1,285 @@
+{
+  "name": "duet_weihnachten",
+  "description": "Zwei Roboter, ein Weihnachtsabend: Lena (A, Katja) und Nikolaus (B, Conrad) erzählen abwechselnd, gestikulieren gemeinsam und sagen am Ende im Chor Frohe Weihnachten. Nur Werkstatt-Bewegungen, stille Klone während der Rede des anderen Roboters und die geprüften stillen Blicke.",
+  "roles": {
+    "A": {
+      "name": "Lena",
+      "voice": "de-DE-KatjaNeural"
+    },
+    "B": {
+      "name": "Nikolaus",
+      "voice": "de-DE-ConradNeural"
+    }
+  },
+  "beats": [
+    {
+      "A": [
+        {
+          "action": "Say Hello",
+          "grace": 21.5
+        }
+      ],
+      "B": [
+        {
+          "action": "Say Hello",
+          "grace": 21.5
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "speak": "02/1801"
+        },
+        {
+          "wait": 4.1
+        }
+      ],
+      "B": [
+        {
+          "actionPath": "SpeAction/look left",
+          "grace": 17.0
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "actionPath": "SpeAction/look right",
+          "grace": 17.0
+        }
+      ],
+      "B": [
+        {
+          "speak": "02/1802"
+        },
+        {
+          "wait": 4.43
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "speak": "02/1803"
+        },
+        {
+          "wait": 5.8
+        }
+      ],
+      "B": [
+        {
+          "actionPath": "SpeAction/duet silent Appreciation",
+          "grace": 23.3
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "actionPath": "SpeAction/duet silent Swing Arms",
+          "grace": 25.5
+        }
+      ],
+      "B": [
+        {
+          "speak": "02/1804"
+        },
+        {
+          "wait": 3.94
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "speak": "02/1805"
+        },
+        {
+          "wait": 6.12
+        }
+      ],
+      "B": [
+        {
+          "actionPath": "SpeAction/duet silent Crazy",
+          "grace": 20.1
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "actionPath": "SpeAction/look left",
+          "grace": 17.0
+        }
+      ],
+      "B": [
+        {
+          "speak": "02/1806"
+        },
+        {
+          "wait": 5.3
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "speak": "02/1807"
+        },
+        {
+          "wait": 3.36
+        }
+      ],
+      "B": [
+        {
+          "wait": 0.4
+        },
+        {
+          "actionPath": "SpeAction/look left",
+          "grace": 17.0
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "actionPath": "SpeAction/duet silent Wave Hands",
+          "grace": 23.3
+        }
+      ],
+      "B": [
+        {
+          "speak": "02/1808"
+        },
+        {
+          "wait": 4.34
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "speak": "02/1809"
+        },
+        {
+          "wait": 5.41
+        }
+      ],
+      "B": [
+        {
+          "actionPath": "SpeAction/duet silent Celebrate",
+          "grace": 21.7
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "action": "Wave Hands",
+          "grace": 23.3
+        }
+      ],
+      "B": [
+        {
+          "action": "Wave Hands",
+          "grace": 23.3
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "actionPath": "SpeAction/duet silent Appreciation",
+          "grace": 23.3
+        }
+      ],
+      "B": [
+        {
+          "speak": "02/1810"
+        },
+        {
+          "wait": 4.19
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "speak": "02/1811"
+        },
+        {
+          "wait": 3.46
+        }
+      ],
+      "B": [
+        {
+          "actionPath": "SpeAction/duet silent Cross Arms",
+          "grace": 16.8
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "action": "Swing Arms",
+          "grace": 25.5
+        }
+      ],
+      "B": [
+        {
+          "action": "Swing Arms",
+          "grace": 25.5
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "actionPath": "SpeAction/look right",
+          "grace": 17.0
+        }
+      ],
+      "B": [
+        {
+          "speak": "02/1812"
+        },
+        {
+          "wait": 4.95
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "speak": "02/1813"
+        },
+        {
+          "wait": 1.55
+        }
+      ],
+      "B": [
+        {
+          "speak": "02/1814"
+        },
+        {
+          "wait": 1.39
+        }
+      ]
+    },
+    {
+      "A": [
+        {
+          "action": "Celebrate",
+          "grace": 21.7
+        }
+      ],
+      "B": [
+        {
+          "action": "Celebrate",
+          "grace": 21.7
+        }
+      ]
+    }
+  ]
+}

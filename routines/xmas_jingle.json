@@ -1,0 +1,10 @@
+{
+  "name": "xmas_jingle",
+  "description": "Christmas performance: Wave Hands + Swing Arms + Cross Arms + Tilt Left + Tilt Right + Do cat meows + say hello + Celebrate + Do dog barks + Crazy + Start Shooting + Cross Arms + Swing Arms + Wave Hands (all factory, complete, in order, no dance routines) concatenated in one card script, SpeAction/xmas_jingle.sh. Only the first audio tag is set to 0x55 (11/085.mp3, real Jingle Bells by Kevin MacLeod, CC BY 3.0, trimmed/faded to ~69s); interior audio/end tags neutralised to fcfc; all pose/speed/flag bytes are factory. 61 records, ~68.5s.",
+  "steps": [
+    {
+      "actionPath": "SpeAction/xmas_jingle",
+      "grace": 100
+    }
+  ]
+}

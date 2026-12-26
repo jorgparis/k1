@@ -87,6 +87,12 @@
   }
 
   .hint { margin: 11px 0 0; color: var(--dim); font-size: 13.5px; }
+  .duetInfo {
+    margin: 10px 0 0; padding: 8px 10px; border-radius: 9px;
+    background: var(--panel2); border: 1px solid var(--line);
+    color: var(--accent); font-size: 12.5px; font-variant-numeric: tabular-nums;
+  }
+  .duetInfo:empty { display: none; }
 
   .story { position: relative; }
   .storyHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -212,6 +218,21 @@
     <p class="hint" id="connectHint">Close the K One app first — the robot accepts one Bluetooth connection. Tap Connect, pick K1-…, then keep this tab in front.</p>
   </section>
 
+  <section class="card" id="duetCard">
+    <div class="storyHead">
+      <h2>Two-robot duet</h2>
+      <span class="chip">Lena + Nikolaus</span>
+    </div>
+    <p class="blurb">Zwei Roboter, ein Weihnachtsabend: Lena (Katja) und Nikolaus (Conrad) unterhalten sich, gestikulieren gemeinsam und sagen am Ende im Chor Frohe Weihnachten. A and B run in parallel over two Bluetooth connections; both cards need the same clips and silent clones.</p>
+    <div class="row">
+      <button id="btnConnectDuet" class="primary">Connect two robots</button>
+      <button id="btnDisconnectDuet" class="ghost" disabled>Disconnect both</button>
+      <button id="btnPlayDuet" class="primary" disabled>Play duet</button>
+    </div>
+    <p class="duetInfo" id="duetInfo"></p>
+    <p class="hint" id="duetHint">Two robots, one duet: close the K One app, tap Connect two robots and choose a different K1 for A and B. Both cards need the same duet clips (1801–1814) and silent clones.</p>
+  </section>
+
   <section class="card stage" id="stage" hidden>
     <div class="stageHead">
       <span id="stageTitle">—</span>
@@ -228,6 +249,33 @@
   </section>
 
   <section id="stories"></section>
+
+  <section class="card" id="walkCard">
+    <div class="storyHead">
+      <h2>Walk</h2>
+      <span class="chip">direction</span>
+    </div>
+    <p class="hint">Sends a locomotion command (then stop). The robot drops into a stance first (~1&nbsp;s) before it travels — not a subtle motion. Clear floor, be ready to catch. One command at a time.</p>
+    <div class="row" style="margin-top:10px">
+      <label style="color:var(--dim);font-size:13.5px">Duration
+        <select id="walkMs" style="margin-left:8px;font:inherit;color:var(--text);background:#0d1420;border:1px solid #2b3b53;border-radius:8px;padding:8px 10px">
+          <option value="1500">1.5 s</option>
+          <option value="2000">2 s</option>
+          <option value="3000">3 s</option>
+          <option value="4000" selected>4 s</option>
+          <option value="6000">6 s</option>
+        </select>
+      </label>
+    </div>
+    <div class="moveGrid" style="margin-top:12px">
+      <button class="move" data-walk="forward"><span class="nm">Forward</span><span class="sub">walk forward</span></button>
+      <button class="move" data-walk="backward"><span class="nm">Backward</span><span class="sub">walk backward</span></button>
+      <button class="move" data-walk="left"><span class="nm">Left</span><span class="sub">step left</span></button>
+      <button class="move" data-walk="right"><span class="nm">Right</span><span class="sub">step right</span></button>
+      <button class="move" data-walk="turnLeft"><span class="nm">Turn left</span><span class="sub">turn left</span></button>
+      <button class="move" data-walk="turnRight"><span class="nm">Turn right</span><span class="sub">turn right</span></button>
+    </div>
+  </section>
 
   <section class="card" id="movesCard">
     <div class="storyHead">

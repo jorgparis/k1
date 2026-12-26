@@ -1,0 +1,10 @@
+{
+  "name": "xmas",
+  "description": "Christmas performance: Swing Arms (factory) + Robot Talk (factory) concatenated in one card script, SpeAction/xmas.sh. Only the first audio tag is set to 0x53 (11/083.mp3); Robot Talk's interior audio tag is neutralised to fcfc; all pose/speed/flag bytes are factory. 75 records, ~107s. Build with `python tools/christmas.py --dance \"Swing Arms + Robot Talk\"`, copy to card, then unplug/power-cycle before running.",
+  "steps": [
+    {
+      "actionPath": "SpeAction/xmas",
+      "grace": 130
+    }
+  ]
+}

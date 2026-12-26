@@ -1,0 +1,254 @@
+{
+  "name": "story_chat_botte_de",
+  "description": "Perraults M\u00e4rchen auf Deutsch mit Erz\u00e4hlerin, Sohn, Kater und Oger (Katja / Conrad). 02/*.mp3 (1301+) zuerst auf die Karte kopieren.",
+  "steps": [
+    {
+      "speak": "02/1301"
+    },
+    {
+      "wait": 1.15
+    },
+    {
+      "speak": "02/1302"
+    },
+    {
+      "wait": 6.93
+    },
+    {
+      "speak": "02/1303"
+    },
+    {
+      "wait": 7.41
+    },
+    {
+      "speak": "02/1304"
+    },
+    {
+      "wait": 6.32
+    },
+    {
+      "speak": "02/1305"
+    },
+    {
+      "wait": 6.06
+    },
+    {
+      "action": "Say Hello",
+      "grace": 21.5
+    },
+    {
+      "speak": "02/1306"
+    },
+    {
+      "wait": 1.41
+    },
+    {
+      "speak": "02/1307"
+    },
+    {
+      "wait": 7.54
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1308"
+    },
+    {
+      "wait": 9.1
+    },
+    {
+      "action": "Do Cat Meows",
+      "grace": 21.3
+    },
+    {
+      "speak": "02/1309"
+    },
+    {
+      "wait": 5.75
+    },
+    {
+      "speak": "02/1310"
+    },
+    {
+      "wait": 7.01
+    },
+    {
+      "action": "Propose",
+      "grace": 33.3
+    },
+    {
+      "speak": "02/1311"
+    },
+    {
+      "wait": 4.57
+    },
+    {
+      "speak": "02/1312"
+    },
+    {
+      "wait": 5.71
+    },
+    {
+      "speak": "02/1313"
+    },
+    {
+      "wait": 4.63
+    },
+    {
+      "speak": "02/1314"
+    },
+    {
+      "wait": 3.65
+    },
+    {
+      "speak": "02/1315"
+    },
+    {
+      "wait": 5.09
+    },
+    {
+      "action": "Wave Hands",
+      "grace": 23.3
+    },
+    {
+      "speak": "02/1316"
+    },
+    {
+      "wait": 5.7
+    },
+    {
+      "speak": "02/1317"
+    },
+    {
+      "wait": 5.96
+    },
+    {
+      "speak": "02/1318"
+    },
+    {
+      "wait": 6.8
+    },
+    {
+      "speak": "02/1319"
+    },
+    {
+      "wait": 6.05
+    },
+    {
+      "action": "Appreciation",
+      "grace": 23.3
+    },
+    {
+      "speak": "02/1320"
+    },
+    {
+      "wait": 7.05
+    },
+    {
+      "speak": "02/1321"
+    },
+    {
+      "wait": 6.45
+    },
+    {
+      "action": "Yield",
+      "grace": 20.9
+    },
+    {
+      "speak": "02/1322"
+    },
+    {
+      "wait": 7.5
+    },
+    {
+      "action": "Play Cool",
+      "grace": 23.9
+    },
+    {
+      "speak": "02/1323"
+    },
+    {
+      "wait": 7.44
+    },
+    {
+      "speak": "02/1324"
+    },
+    {
+      "wait": 15.32
+    },
+    {
+      "speak": "02/1325"
+    },
+    {
+      "wait": 0.8
+    },
+    {
+      "action": "Battle State",
+      "grace": 16.8
+    },
+    {
+      "speak": "02/1326"
+    },
+    {
+      "wait": 5.4
+    },
+    {
+      "speak": "02/1327"
+    },
+    {
+      "wait": 8.26
+    },
+    {
+      "speak": "02/1328"
+    },
+    {
+      "wait": 0.85
+    },
+    {
+      "speak": "02/1329"
+    },
+    {
+      "wait": 4.02
+    },
+    {
+      "speak": "02/1330"
+    },
+    {
+      "wait": 4.57
+    },
+    {
+      "speak": "02/1331"
+    },
+    {
+      "wait": 7.56
+    },
+    {
+      "speak": "02/1332"
+    },
+    {
+      "wait": 4.39
+    },
+    {
+      "action": "Celebrate",
+      "grace": 21.7
+    },
+    {
+      "speak": "02/1333"
+    },
+    {
+      "wait": 9.83
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1334"
+    },
+    {
+      "wait": 0.83
+    }
+  ]
+}

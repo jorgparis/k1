@@ -1,0 +1,167 @@
+{
+  "name": "story_derelict_de",
+  "description": "Deutsche Fassung von Derelict: Science-Fiction mit Katja (de-DE) und Werkstunts. 02/*.mp3 (1101+) zuerst auf die Karte kopieren.",
+  "steps": [
+    {
+      "speak": "02/1101"
+    },
+    {
+      "wait": 1.75
+    },
+    {
+      "speak": "02/1102"
+    },
+    {
+      "wait": 8.17
+    },
+    {
+      "action": "Say Hello",
+      "grace": 21.5
+    },
+    {
+      "speak": "02/1103"
+    },
+    {
+      "wait": 5.26
+    },
+    {
+      "wait": 0.74
+    },
+    {
+      "action": "Play Cool",
+      "grace": 23.9
+    },
+    {
+      "speak": "02/1104"
+    },
+    {
+      "wait": 4.88
+    },
+    {
+      "speak": "02/1105"
+    },
+    {
+      "wait": 2.45
+    },
+    {
+      "action": "Battle State",
+      "grace": 16.8
+    },
+    {
+      "speak": "02/1106"
+    },
+    {
+      "wait": 6.47
+    },
+    {
+      "action": "Kung Fu",
+      "grace": 24.9
+    },
+    {
+      "speak": "02/1107"
+    },
+    {
+      "wait": 7.95
+    },
+    {
+      "action": "Do Cat Meows",
+      "grace": 21.3
+    },
+    {
+      "speak": "02/1108"
+    },
+    {
+      "wait": 2.35
+    },
+    {
+      "speak": "02/1109"
+    },
+    {
+      "wait": 5.89
+    },
+    {
+      "action": "Back Flip",
+      "grace": 21.5
+    },
+    {
+      "speak": "02/1110"
+    },
+    {
+      "wait": 4.25
+    },
+    {
+      "wait": 1.75
+    },
+    {
+      "action": "Start Shooting",
+      "grace": 18.4
+    },
+    {
+      "speak": "02/1111"
+    },
+    {
+      "wait": 4.36
+    },
+    {
+      "wait": 1.64
+    },
+    {
+      "action": "Open Fire",
+      "grace": 28.9
+    },
+    {
+      "speak": "02/1112"
+    },
+    {
+      "wait": 4.8
+    },
+    {
+      "speak": "02/1113"
+    },
+    {
+      "wait": 7.85
+    },
+    {
+      "action": "Play Dead",
+      "grace": 31.8
+    },
+    {
+      "speak": "02/1114"
+    },
+    {
+      "wait": 5.15
+    },
+    {
+      "speak": "02/1115"
+    },
+    {
+      "wait": 1.15
+    },
+    {
+      "action": "Celebrate",
+      "grace": 21.7
+    },
+    {
+      "speak": "02/1116"
+    },
+    {
+      "wait": 7.03
+    },
+    {
+      "speak": "02/1117"
+    },
+    {
+      "wait": 5.53
+    },
+    {
+      "action": "Bow, Please",
+      "grace": 20.7
+    },
+    {
+      "speak": "02/1118"
+    },
+    {
+      "wait": 1.7
+    }
+  ]
+}

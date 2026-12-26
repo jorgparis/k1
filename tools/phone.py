@@ -3,8 +3,9 @@
 The K1 has no Wi-Fi and no way to store a routine, so a story has to be held by
 something with a Bluetooth radio. Chrome on Android can be that thing through
 Web Bluetooth, and this builder packs everything the page needs into a single
-file: the frame codec, the routines, the action paths, and the captions taken
-from each story's own manifest.
+file: the frame codec, the routines (single-robot stories and the beat-based
+two-robot duet), the action paths, and the captions taken from each story's
+own manifest.
 
     python3 tools/phone.py
     python3 tools/phone.py --out /tmp/k1-story.html
@@ -78,6 +79,13 @@ CARD_MOVES = [
     ("sit show hand", "SpeAction/sit show hand", 3.578, "yes",
      "renews the seated pose; leaves it seated"),
     ("stand", "SpeAction/stand", 10.094, "yes", "assumes it is seated"),
+    # Story bookends: same motion as sit/stand, with the record-0 tag 0b5b
+    # (11/091.mp3, 10.1 s faded Santa excerpt) so the music opens and closes
+    # the seated tales and ends with the movement.
+    ("sit (Santa music)", "SpeAction/sit music", 7.625, "yes",
+     "leaves it seated; plays the short Santa intro (091.mp3)"),
+    ("stand (Santa music)", "SpeAction/stand music", 10.094, "yes",
+     "assumes it is seated; plays the short Santa outro (091.mp3)"),
     # The other unique SpeAction scripts: present on the card, invisible to
     # robot.json. The four arm raises were watched in the left/right pairs run.
     ("Raise Left Hand", "SpeAction/Raise Left Hand", None, "yes", ""),
@@ -92,6 +100,43 @@ CARD_MOVES = [
     ("lift your arms", "SpeAction/lift your arms", None, None, "not watched yet"),
     ("pose to take off", "SpeAction/pose to take off", None, None, "not watched yet"),
     ("showtime", "SpeAction/showtime", None, None, "not watched yet"),
+    # Christmas shows (custom, on-card). Built by tools/christmas.py.
+    ("Xmas Jingle (68s)", "SpeAction/xmas_jingle", 68.5, "yes",
+     "Wave Hands + gestures + Wave Hands, real Jingle Bells (085.mp3)"),
+    ("Xmas Santa (107s)", "SpeAction/xmas", 106.9, "yes",
+     "Wave Hands + Swing Arms + Robot Talk + Wave Hands, Santa mix (083.mp3)",
+     130.0),
+    ("Xmas Santa FR (107s)", "SpeAction/xmas_santa_fr", 106.9, "yes",
+     "Wave Hands + Swing Arms + Robot Talk + Wave Hands, Santa FR (084.mp3)",
+     130.0),
+    ("Xmas Wish EN (129s)", "SpeAction/xmas_wish", 128.7, "yes",
+     "Wave Hands + Swing Arms + kicks + Robot Talk + kicks + Wave Hands, We Wish You a Merry Christmas EN (086.mp3)",
+     160.0),
+    ("Xmas Wish FR (129s)", "SpeAction/xmas_wish_fr", 128.7, "yes",
+     "Wave Hands + Swing Arms + kicks + Robot Talk + kicks + Wave Hands, We Wish You a Merry Christmas FR (087.mp3)",
+     160.0),
+    ("Xmas Santa DE (107s)", "SpeAction/xmas_santa_de", 106.9, "yes",
+     "Wave Hands + Swing Arms + Robot Talk + Wave Hands, Santa DE (088.mp3)",
+     130.0),
+    ("Xmas Wish DE (129s)", "SpeAction/xmas_wish_de", 128.7, "yes",
+     "Wave Hands + Swing Arms + kicks + Robot Talk + kicks + Wave Hands, Wir wünschen euch fröhliche Weihnachten (089.mp3)",
+     160.0),
+    ("Xmas Jingle DE (68s)", "SpeAction/xmas_jingle_de", 68.5, "yes",
+     "Wave Hands + gestures + Wave Hands, real Jingle Bells + German singing (090.mp3)"),
+    # Silent clones for the two-robot duet: factory trajectories with the audio
+    # tag neutralised, used only while the *other* robot is speaking.
+    ("duet silent Appreciation", "SpeAction/duet silent Appreciation", 8.3, "yes",
+     "silent factory Appreciation (no movement sound)"),
+    ("duet silent Celebrate", "SpeAction/duet silent Celebrate", 6.7, "yes",
+     "silent factory Celebrate (no movement sound)"),
+    ("duet silent Crazy", "SpeAction/duet silent Crazy", 5.1, "yes",
+     "silent factory Crazy (no movement sound)"),
+    ("duet silent Cross Arms", "SpeAction/duet silent Cross Arms", 1.8, "yes",
+     "silent factory Cross Arms (no movement sound)"),
+    ("duet silent Swing Arms", "SpeAction/duet silent Swing Arms", 10.5, "yes",
+     "silent factory Swing Arms (no movement sound)"),
+    ("duet silent Wave Hands", "SpeAction/duet silent Wave Hands", 8.3, "yes",
+     "silent factory Wave Hands (no movement sound)"),
 ]
 MOVE_GROUPS = ["Card", "ProAction", "Action"]
 UNKNOWN_MOVE_GRACE_S = 30.0
@@ -134,13 +179,16 @@ def move_entries(actions: dict[str, dict]) -> list[dict]:
             "note": "",
         })
 
-    for name, path, seconds, verified, note in CARD_MOVES:
+    for entry in CARD_MOVES:
+        name, path, seconds, verified, note = entry[:5]
+        grace = entry[5] if len(entry) > 5 else None
         moves.append({
             "name": name,
             "path": path,
             "group": "Card",
             "seconds": None if seconds is None else round(seconds, 3),
-            "grace": (round(seconds + story_plan.GRACE_S, 1)
+            "grace": (grace if grace is not None
+                      else round(seconds + story_plan.GRACE_S, 1)
                       if seconds is not None else UNKNOWN_MOVE_GRACE_S),
             "source": "measured" if seconds is not None else "unknown",
             "verified": verified,
@@ -166,7 +214,7 @@ def captions(steps: list[dict], timeline: list[dict], where: str) -> list[str | 
             notes.append(None)
             continue
         if "speak" in step:
-            want = ("speech", "sfx")
+            want = ("speech", "sfx", "music")
             is_action = False
         elif "action" in step or "actionPath" in step:
             # `renew` is the generator's label for a seated look that doubles as
@@ -194,7 +242,7 @@ def captions(steps: list[dict], timeline: list[dict], where: str) -> list[str | 
                     f"{where}: step {i} is {wanted!r} but the manifest says "
                     f"{found['detail']!r}"
                 )
-        if not is_action and found["kind"] == "sfx":
+        if not is_action and found["kind"] in ("sfx", "music"):
             notes.append("♪ " + found["detail"])
         else:
             speaker = found.get("speaker")
@@ -307,6 +355,62 @@ def story_data(key: str, plan: dict, actions: dict[str, str]) -> dict:
     }
 
 
+def duet_data(actions: dict[str, str]) -> dict:
+    """Embed the beat-based duet routine and its captions exactly as generated.
+
+    Unlike a story, a duet beat holds two step lists, one per robot. Both are
+    played in parallel by the phone over two Web Bluetooth links; the caption
+    for a spoken line comes from the clip's own text in the duet manifest.
+    """
+    routine_path = ROOT / "routines" / "duet_weihnachten.json"
+    manifest_path = ROOT / "build" / "duet" / "manifest.json"
+    if not routine_path.exists() or not manifest_path.exists():
+        raise SystemExit("duet routine or manifest missing; run tools/duet.py")
+    routine = json.loads(routine_path.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    captions = {c["id"]: f"{c['speaker']} — {c['text']}" for c in manifest["clips"]}
+    beats = routine["beats"]
+
+    for i, beat in enumerate(beats, 1):
+        assert set(beat) == {"A", "B"}, f"duet beat {i} needs keys A and B"
+        for role, steps in beat.items():
+            for j, step in enumerate(steps):
+                if "action" in step:
+                    if step["action"] not in actions:
+                        raise SystemExit(f"duet beat {i} {role}: unknown action {step['action']!r}")
+                elif "actionPath" in step:
+                    if not re.fullmatch(r"[A-Za-z]+/[^/]+", str(step["actionPath"])):
+                        raise SystemExit(f"duet beat {i} {role}: bad card path {step['actionPath']!r}")
+                elif "speak" in step:
+                    if not re.fullmatch(r"02/\d+", str(step["speak"])):
+                        raise SystemExit(f"duet beat {i} {role}: bad clip {step['speak']!r}")
+                elif "wait" not in step:
+                    raise SystemExit(f"duet beat {i} {role}: unknown step {step!r}")
+                if "action" in step or "actionPath" in step:
+                    if not step.get("grace"):
+                        raise SystemExit(f"duet beat {i} {role}: stunt has no grace")
+
+    def beat_seconds(steps: list[dict]) -> float:
+        return sum(float(s.get("wait", 0)) for s in steps)
+
+    expected = max(max(beat_seconds(beat[r]) for r in ("A", "B")) for beat in beats)
+    return {
+        "id": "duet_weihnachten",
+        "title": "Weihnachtsduet: Lena & Nikolaus",
+        "language": "DE",
+        "blurb": ("Zwei Roboter, ein Weihnachtsabend. Lena (Katja) und Nikolaus "
+                  "(Conrad) erzählen abwechselnd, gestikulieren gemeinsam und "
+                  "sagen am Ende im Chor Frohe Weihnachten. Beide Karten brauchen "
+                  "die Rollen 1801–1814 und die sechs stillen Klone."),
+        "roles": routine["roles"],
+        "beats": beats,
+        "captions": captions,
+        "expected": round(expected, 2),
+        "clip_range": manifest["clip_range"],
+        "beat_count": len(beats),
+    }
+
+
 def json_for_script(value) -> str:
     """`window.K1_DATA = {...};` with the characters HTML cares about escaped.
 
@@ -340,6 +444,7 @@ def build(out: Path) -> dict:
         "actions": actions,
         "moves": move_entries(spec.actions()),
         "stories": stories,
+        "duet": duet_data(actions),
     }
 
     shell = (PHONE_DIR / "shell.html").read_text(encoding="utf-8")
@@ -355,7 +460,7 @@ def build(out: Path) -> dict:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(shell, encoding="utf-8")
     return {"path": out, "stories": stories, "bytes": len(shell.encode("utf-8")),
-            "actions": actions, "moves": data["moves"]}
+            "actions": actions, "moves": data["moves"], "duet": data["duet"]}
 
 
 def windows_path(path: Path) -> str | None:
@@ -373,7 +478,11 @@ def main(argv: list[str] | None = None) -> int:
 
     result = build(args.out)
     out = result["path"]
-    print(f"phone player -> {out.relative_to(ROOT)}  ({result['bytes'] / 1024:.0f} KB)")
+    try:
+        label = out.relative_to(ROOT)
+    except ValueError:
+        label = out
+    print(f"phone player -> {label}  ({result['bytes'] / 1024:.0f} KB)")
     win = windows_path(out)
     if win:
         print(f"Windows path -> {win}")
@@ -387,10 +496,13 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  characteristic  {spec.characteristic_uuid()}")
     print(f"  action paths    {len(result['actions'])}")
     print(f"  moves in menu   {len(result['moves'])}")
+    duet = result["duet"]
+    print(f"  duet            {duet['beat_count']} beats, {duet['clip_range']} "
+          f"({duet['roles']['A']['name']} + {duet['roles']['B']['name']})")
     print()
     print("Copy the file to the phone, open it in Chrome, close the K One app,")
-    print("tap Connect, pick K1-…, then Play. If Chrome refuses Bluetooth on a")
-    print("file:// URL, serve it from the phone itself:")
+    print("tap Connect for one robot, or Connect two robots for the duet. If")
+    print("Chrome refuses Bluetooth on a file:// URL, serve it from the phone itself:")
     print("  Termux:  cd ~/k1-story && python -m http.server 8000")
     print("  Chrome:  http://localhost:8000/k1-story.html")
     return 0

@@ -29,7 +29,14 @@
     action: 0x17,     // action / progress notification
     audio: 0x19,      // play a clip by path
     stop: 0x0c,       // stop motion
-    autoStand: 0x11   // posture management on/off, sent once on connect
+    autoStand: 0x11,  // posture management on/off, sent once on connect
+    // locomotion directions (robot.json command.Move / k1lib DIRECTIONS)
+    forward: 0x01,
+    backward: 0x05,
+    left: 0x07,
+    right: 0x03,
+    turnLeft: 0x08,
+    turnRight: 0x02
   };
 
   var NAMES = {};

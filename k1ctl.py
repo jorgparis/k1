@@ -251,6 +251,14 @@ async def run_robot(args):
             for name in args.names:
                 print(await k1.core.i_action(name, strict=args.strict,
                                              allow_fall_risk=args.allow_fall_risk))
+        elif args.cmd == "actionPath":
+            result = await k1.core.i_action_path(
+                args.path, wait=not args.no_wait, grace_s=args.grace)
+            if args.json:
+                Path(args.json).write_text(json.dumps(result, indent=2) + "\n",
+                                           encoding="utf-8")
+                print(f"wrote {args.json}", file=sys.stderr)
+            print(result)
         elif args.cmd == "walk":
             print("note: a move drops the robot into a locomotion stance - it "
                   "bends its knees and lowers its body. Not a subtle motion. "
@@ -299,7 +307,12 @@ async def run_robot(args):
         elif args.cmd == "volume":
             print(await k1.volume(args.level))
         elif args.cmd == "routine":
-            print(await k1.routine(load_steps(args.file)))
+            result = await k1.routine(load_steps(args.file))
+            if args.json:
+                Path(args.json).write_text(json.dumps(result, indent=2) + "\n",
+                                           encoding="utf-8")
+                print(f"wrote {args.json}", file=sys.stderr)
+            print(result)
         elif args.cmd == "record":
             print(await k1.routine(load_steps(args.file)))
             bus = k1.bus
@@ -373,6 +386,16 @@ def main():
                         "default, since they are vendor trajectories)")
     p.add_argument("--allow-fall-risk", action="store_true",
                    help="permit them even under --strict")
+    p = sub.add_parser("actionPath",
+                       help="play a card stunt by raw path, e.g. SpeAction/xmas")
+    p.add_argument("path")
+    p.add_argument("--grace", type=float, default=None, metavar="SECONDS",
+                   help="how long to wait for completion; a custom script has no "
+                        "declared clock, so the default is the short unknown-action floor")
+    p.add_argument("--json", metavar="PATH",
+                   help="write the full result, including the progress trace")
+    p.add_argument("--no-wait", action="store_true",
+                   help="return after sending; the queue still waits for the stunt")
     p = sub.add_parser("walk"); p.add_argument("direction", choices=sorted(DIRECTIONS))
     p.add_argument("--ms", type=int, default=4000,
                    help="total move time; ~1000ms of it is spent entering the "
@@ -396,6 +419,8 @@ def main():
     p = sub.add_parser("card", help="read-only inventory of the robot's SD card")
     p.add_argument("path", nargs="?", default="D:/", help="Windows path to the card")
     p = sub.add_parser("routine"); p.add_argument("file")
+    p.add_argument("--json", metavar="PATH",
+                   help="also write the full result, including each step's trace")
     p = sub.add_parser("record", help="run a routine on the simulator and save the frames")
     p.add_argument("file"); p.add_argument("out")
     p = sub.add_parser("bench", help="play every action and measure its real duration")
