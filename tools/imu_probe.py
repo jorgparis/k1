@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from k1lib import protocol, spec  # noqa: E402
-from k1lib.bus import BleBus, SimBus, scan_once  # noqa: E402
+from k1lib.bus import BleBus, NotFound, SimBus, scan_once  # noqa: E402
 
 # The entire outbound vocabulary of this tool. There is deliberately no way to
 # build a movement, joint, audio, or file-write frame from here.
@@ -188,7 +188,11 @@ async def main() -> int:
         report = []
         labels = []
         for name, bus in buses:
-            res = await probe_bus(bus, name, args.only, args.wait, args.path)
+            try:
+                res = await probe_bus(bus, name, args.only, args.wait, args.path)
+            except NotFound as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 1
             labels.append(res["label"])
             report.append(res)
         if len(set(labels)) != len(labels):

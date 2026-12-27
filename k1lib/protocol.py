@@ -148,17 +148,48 @@ class Packet:
         return self.text()
 
 
+def extract_frames(data: bytes) -> tuple[list[bytes], bytes]:
+    """Extract complete K1 frames from a byte stream; return (frames, tail).
+
+    Observed on hardware: a 0xE2 root listing arrived as 17 frames in a single
+    212-byte notification, while a 0xE2 folder listing spanned several
+    notifications, some starting mid-frame. Leading bytes before the next
+    `FF FF` header are skipped; an incomplete trailing frame is returned as
+    `tail` for the caller to prepend to the next notification.
+    """
+    frames: list[bytes] = []
+    i = 0
+    while True:
+        j = data.find(spec.header(), i)
+        if j < 0:
+            return frames, b""
+        if j + 3 > len(data):
+            return frames, data[j:]
+        end = j + 3 + data[j + 2]
+        if end > len(data):
+            return frames, data[j:]
+        frames.append(data[j:end])
+        i = end
+
+
+def split_frames(data: bytes) -> list[bytes]:
+    """Split a buffer carrying concatenated K1 frames (ignores any partial tail)."""
+    return extract_frames(data)[0]
+
+
 def parse(frame: bytes) -> Packet | None:
-    """Parse a notification frame. Returns None if it is not a K1 packet."""
+    """Parse the first notification frame. Returns None if it is not a K1 packet."""
     if len(frame) < 5 or frame[:2] != spec.header():
         return None
     num_bytes = frame[2]
     body = frame[2 : 2 + num_bytes]
-    if len(body) != num_bytes:
+    if len(body) != num_bytes or len(frame) < 3 + num_bytes:
         return None
     type_code = body[1:2].hex()
     data = body[2:]
-    got = frame[-1]
+    # The checksum sits immediately after `body`, not necessarily at the end of
+    # the buffer (a notification can batch several frames).
+    got = frame[2 + num_bytes]
     struct = None
     found = spec.type_by_code(type_code)
     type_cfg = found[1] if found else None

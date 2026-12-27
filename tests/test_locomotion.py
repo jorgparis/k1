@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import ROOT, Report  # noqa: E402
 
 from k1lib import protocol  # noqa: E402
-from k1lib.bus import SimBus  # noqa: E402
+from k1lib.bus import BleBus, SimBus  # noqa: E402
 from k1lib.core import (  # noqa: E402
     LOCOMOTION_SETTLE_MS, MOVE_SETTLE_MS, STEP_MS, IntentError, RobotCore,
     STEP_INTENTS,
@@ -61,6 +61,50 @@ def main() -> int:
     check("unverified 0xE3 was silent", "e3" not in types)
     check("declared info queries still answered", "0f" in types and "f6" in types)
     check("every captured frame has a valid checksum", all(p["valid"] for p in res["received"]))
+
+    r.section("batched BLE notifications (observed on hardware)")
+    # Real 0xE2 dirList reply: 17 frames in a single 212-byte notification.
+    batch = bytes.fromhex(
+        "ffff1be253797374656d20566f6c756d6520496e666f726d6174696f6ec0ffff"
+        "0ae24170705379734d53ecffff0be250726f416374696f6e7cffff06e2534852"
+        "3005ffff0be2537065416374696f6e73ffff07e25379734346b1ffff07e25379"
+        "734d53c8ffff07e25379734f53caffff0be25761726e5379734d5364ffff1ae2"
+        "5761726e696e6720696e737472756374696f6e732e747874b5ffff04e2303046"
+        "ffff04e2303147ffff04e2303248ffff04e2313148ffff08e2416374696f6e48"
+        "ffff0ae241707050726f4d53deffff04fa4f4b98"
+    )
+    check("split_frames finds all 17 frames", len(protocol.split_frames(batch)) == 17,
+          str(len(protocol.split_frames(batch))))
+    check("every split frame has a valid checksum",
+          all(protocol.parse(f).valid for f in protocol.split_frames(batch)))
+    check("parse validates the first frame despite trailing frames",
+          protocol.parse(batch).valid)
+    check("parse finds the correct checksum byte",
+          protocol.parse(batch).checksum == 0xC0)
+    got = []
+    bus = BleBus()
+    bus.on_packet = lambda pkt: got.append(pkt)
+    bus._notify(None, batch)
+    check("BleBus._notify dispatches every frame in the batch",
+          len(got) == 17 and got[-1].type == "fa",
+          f"{len(got)} frames, last={got[-1].type if got else None}")
+    check("BleBus._notify reports no bad checksums", all(p.valid for p in got))
+    # Split that same stream across notifications, with cut points mid-frame.
+    got2 = []
+    bus2 = BleBus()
+    bus2.on_packet = lambda pkt: got2.append(pkt)
+    bus2._notify(None, batch[:17])
+    bus2._notify(None, batch[17:60])
+    bus2._notify(None, batch[60:])
+    check("reassembly across notifications recovers every valid frame",
+          [p.raw for p in got2] == [p.raw for p in got],
+          f"{len(got2)} of {len(got)} frames")
+    got3 = []
+    bus3 = BleBus()
+    bus3.on_packet = lambda pkt: got3.append(pkt)
+    bus3._notify(None, b"\x12\x34" + batch[:30])  # garbage before a valid frame
+    check("leading garbage before FF FF is skipped",
+          len(got3) == 1 and got3[0].valid and got3[0].raw == batch[:30])
 
     r.section("step / degree locomotion")
     core = asyncio.run(connected_sim())

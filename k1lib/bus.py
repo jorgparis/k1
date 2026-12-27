@@ -272,6 +272,7 @@ class BleBus(Bus):
         self.scan_timeout = scan_timeout
         self._client = None
         self._name: str | None = None
+        self._rx_tail = b""  # incomplete frame carried across notifications
 
     async def scan(self):
         from bleak import BleakScanner
@@ -319,13 +320,18 @@ class BleBus(Bus):
             self._client = None
 
     def _notify(self, _sender, data: bytearray):
-        pkt = protocol.parse(bytes(data))
-        if pkt is None:
+        raw = self._rx_tail + bytes(data)
+        frames, self._rx_tail = protocol.extract_frames(raw)
+        if not frames:
             return
-        if not pkt.valid:
-            log.warning("bad checksum on %s", pkt.type)
-        if self.on_packet:
-            self.on_packet(pkt)
+        for frame in frames:
+            pkt = protocol.parse(frame)
+            if pkt is None:
+                continue
+            if not pkt.valid:
+                log.warning("bad checksum on %s", pkt.type)
+            if self.on_packet:
+                self.on_packet(pkt)
 
     @property
     def connected(self) -> bool:
