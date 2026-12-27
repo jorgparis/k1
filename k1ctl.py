@@ -265,6 +265,16 @@ async def run_robot(args):
                   "Roughly the first 1000ms is stance transition.",
                   file=sys.stderr)
             print(await k1.move(args.direction, args.ms))
+        elif args.cmd == "steps":
+            print("note: step count uses borrowed calibration (~1400ms/step) "
+                  "and is not yet measured on these two robots; stay ready to catch.",
+                  file=sys.stderr)
+            print(await k1.move_steps(args.direction, args.count))
+        elif args.cmd == "degrees":
+            print("note: turn angle uses borrowed calibration (left 1600ms/90deg, "
+                  "right 3200ms/90deg) and is not yet measured on these two robots; "
+                  "stay ready to catch.", file=sys.stderr)
+            print(await k1.move_degrees(args.direction, args.angle))
         elif args.cmd == "audio":
             report = await k1.core.i_audio()
             print(f"declared in robot.json : {report['declared_count']}")
@@ -400,6 +410,12 @@ def main():
     p.add_argument("--ms", type=int, default=4000,
                    help="total move time; ~1000ms of it is spent entering the "
                         "locomotion stance before it travels (default 4000)")
+    p = sub.add_parser("steps", help="walk N strides (borrowed calibration)")
+    p.add_argument("direction", choices=("forward", "backward", "left", "right"))
+    p.add_argument("count", type=int, help="number of strides (1..10)")
+    p = sub.add_parser("degrees", help="turn by an angle (borrowed calibration)")
+    p.add_argument("direction", choices=("left", "right"))
+    p.add_argument("angle", type=int, help="degrees (15..180)")
     p = sub.add_parser("head"); p.add_argument("degrees", type=int)
     p = sub.add_parser("glide", help="ease to a pose over several frames (gentler on servos)")
     p.add_argument("pose", nargs="*")

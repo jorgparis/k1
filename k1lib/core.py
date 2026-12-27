@@ -38,6 +38,15 @@ MOVE_MIN_MS, MOVE_MAX_MS = 500, 10000
 # A 4000ms move - 1s to get into position, ~3s of running - walks properly.
 MOVE_SETTLE_MS = 1000
 MOVE_USEFUL_MS = 4000
+# Step/degree calibration borrowed from robosen_block's esp32_master (its own
+# empirical numbers, not yet measured on our two units): ~1400ms per stride,
+# left turns ~1600ms/90deg, right turns ~3200ms/90deg (asymmetric), plus ~1.2s
+# after `stop` for the gait engine to settle the feet into a neutral stand.
+# We add MOVE_SETTLE_MS because the first second of any move is stance entry.
+STEP_MS = 1400
+TURN_LEFT_MS_PER_DEG = 1600 / 90
+TURN_RIGHT_MS_PER_DEG = 3200 / 90
+LOCOMOTION_SETTLE_MS = 1200
 
 # Action completion. The robot reports progress faithfully *as long as we send
 # one command at a time*: run serially, `Left Punch` gives a clean 50 then 100.
@@ -63,7 +72,7 @@ ACTION_GRACE_S = 10.0  # minimum wait, even if the declared duration is short
 # next command be dropped mid-stunt.
 ACTION_SLACK_S = 15.0
 DELAY = 0.05  # duration.delay in the spec - settle time after a joint write
-STEP_KEYS = ("action", "move", "pose", "delta", "say", "stand", "wait")
+STEP_KEYS = ("action", "move", "steps", "degrees", "pose", "delta", "say", "stand", "wait")
 
 # Routine files use friendly keys; intent handlers use parameter names. Map
 # explicitly so a mismatch is a clear error here, not a TypeError at runtime.
@@ -80,6 +89,10 @@ STEP_INTENTS = {
         **({"grace_s": float(s["grace"])} if "grace" in s else {}),
     }),
     "move": lambda s: ("move", {"direction": s["move"], "ms": s.get("ms", 1000)}),
+    "steps": lambda s: ("moveSteps", {"direction": s["steps"], "steps": s.get("count", 1)}),
+    "degrees": lambda s: ("moveDegrees", {
+        "direction": s["degrees"], "degrees": s.get("angle", 90),
+    }),
     "pose": lambda s: ("pose", {"pose": s["pose"], "speed": s.get("speed", 40)}),
     "delta": lambda s: ("delta", {"delta": s["delta"], "speed": s.get("speed", 40)}),
     "say": lambda s: ("say", {"clip": s["say"]}),
@@ -847,7 +860,8 @@ class RobotCore:
             "advice": advice,
         }
 
-    async def i_move(self, direction: str, ms: int = 1000, **_) -> dict:
+    async def i_move(self, direction: str, ms: int = 1000,
+                     settle_ms: int = 0, **_) -> dict:
         """Walk. Not a subtle motion: the robot drops into a locomotion stance.
 
         Observed on hardware - even a 500ms 'turn left' makes it bend its knees
@@ -877,7 +891,52 @@ class RobotCore:
             self.emit("move", {"direction": direction, "ms": ms, "posture_change": True})
             await self._nap(ms / 1000)
             await self._send("stop", _held=True)
-        return {"direction": direction, "ms": ms, "posture_change": True}
+            if settle_ms:
+                # Keep the queue held while the gait engine locks its feet, so
+                # the next frame cannot land mid-settle.
+                await self._nap(settle_ms / 1000)
+        out = {"direction": direction, "ms": ms, "posture_change": True}
+        if settle_ms:
+            out["settle_ms"] = settle_ms
+        return out
+
+    async def i_moveSteps(self, direction: str, steps: int = 1,
+                          settle_ms: int = LOCOMOTION_SETTLE_MS) -> dict:
+        """Walk a number of strides instead of guessing a raw duration.
+
+        Calibration is an estimate from another project, not measured on our
+        robots; check the floor and stay ready to catch.
+        """
+        key = str(direction).lower()
+        if key not in ("forward", "backward", "left", "right"):
+            raise IntentError(f"unknown walk direction {direction!r}; "
+                              "try 'forward', 'backward', 'left', 'right'")
+        try:
+            steps = int(steps)
+        except (TypeError, ValueError):
+            raise IntentError(f"steps must be an integer, got {steps!r}")
+        if not 1 <= steps <= 10:
+            raise IntentError(f"steps must be 1..10, got {steps}")
+        ms = min(MOVE_MAX_MS, MOVE_SETTLE_MS + steps * STEP_MS)
+        out = await self.i_move(key, ms, settle_ms=settle_ms)
+        return {**out, "steps": steps}
+
+    async def i_moveDegrees(self, direction: str, degrees: int = 90,
+                            settle_ms: int = LOCOMOTION_SETTLE_MS) -> dict:
+        """Turn by an angle; left and right have different observed rates."""
+        key = str(direction).lower()
+        if key not in ("left", "right"):
+            raise IntentError(f"turn direction must be 'left' or 'right', got {direction!r}")
+        try:
+            degrees = int(degrees)
+        except (TypeError, ValueError):
+            raise IntentError(f"degrees must be an integer, got {degrees!r}")
+        if not 15 <= degrees <= 180:
+            raise IntentError(f"degrees must be 15..180, got {degrees}")
+        per_deg = TURN_LEFT_MS_PER_DEG if key == "left" else TURN_RIGHT_MS_PER_DEG
+        ms = min(MOVE_MAX_MS, MOVE_SETTLE_MS + int(round(degrees * per_deg)))
+        out = await self.i_move(f"turn {key}", ms, settle_ms=settle_ms)
+        return {**out, "degrees": degrees}
 
     async def i_stop(self, **_) -> dict:
         await self._send("stop")
@@ -1122,6 +1181,8 @@ class RobotCore:
         "list": "i_list",
         "audio": "i_audio",
         "move": "i_move",
+        "moveSteps": "i_moveSteps",
+        "moveDegrees": "i_moveDegrees",
         "stop": "i_stop",
         "pose": "i_pose",
         "glide": "i_glide",

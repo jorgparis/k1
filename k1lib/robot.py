@@ -96,8 +96,22 @@ class K1:
         return await self.core.i_say(clip)
 
     # -- locomotion --------------------------------------------------------
-    async def move(self, direction: str, ms: int = 1000):
-        return await self.core.i_move(direction, ms)
+    async def move(self, direction: str, ms: int = 1000, settle_ms: int = 0):
+        return await self.core.i_move(direction, ms, settle_ms=settle_ms)
+
+    async def move_steps(self, direction: str, steps: int = 1,
+                         settle_ms: int | None = None):
+        """Walk a number of strides (calibration is an estimate, not measured here)."""
+        if settle_ms is None:
+            return await self.core.i_moveSteps(direction, steps)
+        return await self.core.i_moveSteps(direction, steps, settle_ms=settle_ms)
+
+    async def move_degrees(self, direction: str, degrees: int = 90,
+                           settle_ms: int | None = None):
+        """Turn by an angle; left and right rates differ."""
+        if settle_ms is None:
+            return await self.core.i_moveDegrees(direction, degrees)
+        return await self.core.i_moveDegrees(direction, degrees, settle_ms=settle_ms)
 
     async def stop(self):
         return await self.core.i_stop()
