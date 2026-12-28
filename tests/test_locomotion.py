@@ -16,6 +16,9 @@ from k1lib.robot import K1  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "tools"))
 from imu_probe import SAFE_OPCODES, SimProbeBus, probe_bus, safe_frame  # noqa: E402
+from imu_active_probe import (  # noqa: E402
+    ACTIVE_ACTIONS, CaptureProbeBus, action_frame, probe_active,
+)
 
 
 async def connected_sim():
@@ -194,6 +197,51 @@ def main() -> int:
     s, d = asyncio.run(facade())
     check("facade move_steps / move_degrees work",
           s["steps"] == 1 and d["degrees"] == 45)
+
+    r.section("active-state IMU hypothesis probe")
+    check("f1 query frame unchanged",
+          safe_frame("f1").hex(" ").upper() == "FF FF 02 F1 F3")
+    check("action frame targets allowlisted factory script",
+          action_frame("shake head") ==
+          protocol.packet("17", "SpeAction/shake head") and
+          set(ACTIVE_ACTIONS) == {"shake head", "say hello"})
+    for bad in ("ProAction/Left Kick", "SpeAction/stand", "", "do a flip"):
+        try:
+            action_frame(bad)
+            check(f"refuses action {bad!r}", False)
+        except ValueError:
+            check(f"refuses action {bad!r}", True)
+
+    res = asyncio.run(probe_active(CaptureProbeBus(), "sim", "shake head",
+                                   (0.1, 0.2), 0.02, 0.02))
+    check("one action frame sent",
+          [s["kind"] for s in res["sent"]].count("action") == 1)
+    check("f1 sent before, during and after the action",
+          [res["summary"][p]["sent"] for p in ("idle", "active", "post")] ==
+          [3, 2, 1])
+    check("f0 telemetry captured in all three phases",
+          all(res["summary"][p]["f0_count"] > 0 for p in ("idle", "active", "post")))
+    check("idle queries precede the action",
+          max(s["t"] for s in res["sent"] if s["phase"] == "idle") <
+          min(s["t"] for s in res["sent"] if s["phase"] == "active") <
+          min(s["t"] for s in res["sent"] if s["phase"] == "post"))
+
+    class RawNotifyBus(CaptureProbeBus):
+        """Mimics BleBus: inbound frames arrive through _notify, not _emit."""
+
+        def _emit(self, frame: bytes):
+            self._notify(None, frame)
+
+        def _notify(self, _sender, data: bytearray):
+            from k1lib.bus import Bus
+            Bus._emit(self, bytes(data))
+
+    raw_res = asyncio.run(probe_active(RawNotifyBus(), "sim", "shake head",
+                                       (0.1,), 0.02, 0.02))
+    check("raw notification capture path works",
+          len(raw_res["raw_notifications"]) == len(raw_res["received"]) and
+          all(entry["phase"] in ("idle", "active", "post")
+              for entry in raw_res["raw_notifications"]))
 
     return r.finish()
 
