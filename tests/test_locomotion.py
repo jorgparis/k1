@@ -17,7 +17,7 @@ from k1lib.robot import K1  # noqa: E402
 sys.path.insert(0, str(ROOT / "tools"))
 from imu_probe import SAFE_OPCODES, SimProbeBus, probe_bus, safe_frame  # noqa: E402
 from imu_active_probe import (  # noqa: E402
-    ACTIVE_ACTIONS, CaptureProbeBus, action_frame, probe_active,
+    ACTIVE_ACTIONS, MODES, CaptureProbeBus, action_frame, mode_frames, probe_active,
 )
 
 
@@ -212,10 +212,23 @@ def main() -> int:
         except ValueError:
             check(f"refuses action {bad!r}", True)
 
-    res = asyncio.run(probe_active(CaptureProbeBus(), "sim", "shake head",
+    check("three allowlisted active modes", set(MODES) == {"action", "walk", "program"})
+    check("walk mode frames and duration",
+          mode_frames("walk", "shake head")[1:4] ==
+          (b"\xff\xff\x02\x01\x03", b"\xff\xff\x02\x0c\x0e", 2.4))
+    check("program mode frames and duration",
+          mode_frames("program", "shake head")[1:4] ==
+          (b"\xff\xff\x02\xe6\xe8", b"\xff\xff\x02\xe7\xe9", 3.0))
+    try:
+        mode_frames("fly", "shake head")
+        check("refuses unknown mode", False)
+    except ValueError:
+        check("refuses unknown mode", True)
+
+    res = asyncio.run(probe_active(CaptureProbeBus(), "sim", "action", "shake head",
                                    (0.1, 0.2), 0.02, 0.02))
     check("one action frame sent",
-          [s["kind"] for s in res["sent"]].count("action") == 1)
+          [s["kind"] for s in res["sent"]].count("start") == 1)
     check("f1 sent before, during and after the action",
           [res["summary"][p]["sent"] for p in ("idle", "active", "post")] ==
           [3, 2, 1])
@@ -236,7 +249,7 @@ def main() -> int:
             from k1lib.bus import Bus
             Bus._emit(self, bytes(data))
 
-    raw_res = asyncio.run(probe_active(RawNotifyBus(), "sim", "shake head",
+    raw_res = asyncio.run(probe_active(RawNotifyBus(), "sim", "action", "shake head",
                                        (0.1,), 0.02, 0.02))
     check("raw notification capture path works",
           len(raw_res["raw_notifications"]) == len(raw_res["received"]) and
