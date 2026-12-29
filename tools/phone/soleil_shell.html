@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0f16">
+<title>Un, deux, trois, soleil — K1</title>
+<style>
+  :root {
+    --bg: #0b0f16;
+    --panel: #131a26;
+    --panel2: #0f1520;
+    --line: #223047;
+    --text: #e8eef8;
+    --dim: #93a4bd;
+    --accent: #5cc8ff;
+    --ok: #56d18b;
+    --warn: #f0b45a;
+    --bad: #ff7a7a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 14px 14px 0; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 14px calc(12px + env(safe-area-inset-top));
+    background: rgba(11, 15, 22, .96); border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(8px);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .01em; }
+  #statusText { font-size: 12.5px; color: var(--dim); text-align: right; }
+
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: #4a586c; flex: none; }
+  .dot.ok, .dot.ok.on { background: var(--ok); }
+  .dot.wait { background: var(--warn); }
+  .dot.bad, .dot.off { background: var(--bad); }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px; margin-bottom: 12px;
+  }
+  .card h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  .card h3 { margin: 14px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+  .storyHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .row.tight { gap: 6px; }
+  button, select {
+    font: inherit; color: var(--text); background: #1a2536;
+    border: 1px solid #2d3f59; border-radius: 11px;
+    padding: 11px 13px; min-height: 46px; cursor: pointer;
+    touch-action: manipulation;
+  }
+  button { font-weight: 600; flex: 1 1 auto; }
+  button:disabled, select:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #15537a; border-color: #2b86bd; }
+  button.ghost { background: transparent; }
+  button.danger { background: #6b1d27; border-color: #b33a48; }
+  button.ok { background: #175a37; border-color: #2e9a62; }
+  button.move {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    gap: 2px; padding: 10px 11px; min-height: 58px; text-align: left; flex: 1 1 45%;
+  }
+  button.move .nm { font-weight: 600; font-size: 14px; line-height: 1.2; }
+  button.move .sub { font-size: 11.5px; font-weight: 400; color: var(--dim); }
+  .moveGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .moveGrid button.move { width: 100%; }
+
+  .check { display: flex; align-items: flex-start; gap: 9px; margin-top: 10px; font-size: 13.5px; color: var(--text); cursor: pointer; }
+  .check input { width: 19px; height: 19px; margin: 1px 0 0; flex: none; }
+  .hint, .blurb { color: var(--dim); font-size: 13px; margin: 9px 0 0; }
+  .blurb b { color: var(--text); }
+
+  .chip {
+    display: inline-block; font-size: 11.5px; padding: 3px 9px; border-radius: 999px;
+    background: #1c293c; color: var(--dim); border: 1px solid #2a3b55;
+  }
+  .chip.ok { color: #b8f5d3; border-color: #2b7c53; background: #122c20; }
+  .chip.wait { color: #ffe0a8; border-color: #7a5724; background: #2b2112; }
+  .chip.bad { color: #ffd2d2; border-color: #8c343c; background: #2e1519; }
+
+  .stageHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  #stageTitle { font-size: 13px; color: var(--dim); font-weight: 600; }
+  .caption { margin: 6px 0 6px; font-size: 26px; line-height: 1.2; font-weight: 750; letter-spacing: .01em; }
+  .caption.done { color: var(--ok); }
+  .caption.action { color: #9fe0ff; }
+  .caption.speech { color: #f3f8ff; }
+  .caption.bad { color: #ff9b9b; }
+  #captionSub { margin: 0 0 10px; color: var(--dim); font-size: 13px; min-height: 1.4em; }
+
+  .scoreMeta { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin: 4px 0 8px; }
+  .barLabel { display: flex; justify-content: space-between; font-size: 13px; margin: 8px 0 4px; color: var(--text); }
+  .bar { height: 12px; border-radius: 999px; background: #0a1018; border: 1px solid #1d2a3c; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, #2a7fae, #5cc8ff); transition: width .25s ease; }
+  #barChildFill { background: linear-gradient(90deg, #2f8f57, #56d18b); }
+
+  .verdictBtn { font-size: 17px; min-height: 60px; flex: 1 1 46%; padding: 14px 10px; }
+  #verdictHint { font-size: 12px; color: var(--warn); margin: 8px 0 0; }
+
+  select { width: 100%; margin-top: 6px; background: #0d1420; }
+  input[type=range] { width: 100%; margin-top: 6px; accent-color: #5cc8ff; }
+  label.field { display: block; font-size: 13px; color: var(--dim); margin-top: 10px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .envwarn { border-color: #7d2f39; background: #2a1418; color: #ffdada; font-size: 14px; }
+  .envwarn b { color: #fff; }
+  .warnbox { border-color: #7d5723; background: #2b2112; color: #ffe2b0; font-size: 13.5px; }
+
+  .infoLine { font-size: 13px; color: var(--dim); margin-top: 6px; overflow-wrap: anywhere; }
+  #calTable { font-size: 12.5px; color: var(--dim); margin-top: 8px; }
+  #calTable table { width: 100%; border-collapse: collapse; }
+  #calTable td, #calTable th { text-align: left; padding: 4px 4px; border-bottom: 1px solid #1b2638; }
+  #calTable th { color: var(--text); font-weight: 600; }
+
+  details.diag summary { cursor: pointer; color: var(--dim); font-size: 14px; }
+  #log {
+    margin: 12px 0 0; padding: 10px; height: 230px; overflow: auto;
+    background: #080d14; border: 1px solid #1a2637; border-radius: 10px;
+    font: 11.5px/1.42 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #log .entry { color: #b7c6da; }
+  #log .t { color: #51627a; }
+  #log .tx { color: #7fd6a8; }
+  #log .rx { color: #8fb6d8; }
+  #log .ok { color: var(--ok); }
+  #log .warn { color: var(--warn); }
+  #log .bad { color: var(--bad); }
+  #log .line { color: #e8eef8; }
+  #log .stunt { color: var(--accent); }
+  #log .progress { color: #6f8099; }
+  #log .info { color: var(--dim); }
+  .diagrow { display: flex; gap: 10px; margin-top: 8px; font-size: 12px; }
+  .diagrow .k { color: var(--dim); flex: 0 0 110px; }
+  .diagrow .v { color: var(--text); overflow-wrap: anywhere; }
+
+  ul.safety { margin: 8px 0 0; padding-left: 20px; color: var(--dim); font-size: 13px; }
+  ul.safety li { margin: 5px 0; }
+  ul.safety b { color: var(--text); font-weight: 600; }
+
+  @media (max-width: 380px) {
+    .moveGrid { grid-template-columns: 1fr; }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot" id="statusDot"></span><h1>Un, deux, trois, soleil</h1></div>
+  <div id="statusText">Déconnecté</div>
+</header>
+
+<div class="wrap">
+  <div class="card envwarn" id="envWarn" hidden>
+    <b>Web Bluetooth n'est pas disponible ici.</b> Chrome l'exige dans un contexte sécurisé.
+    Sur le téléphone, depuis Termux : <code>python -m http.server 8000</code>, puis ouvrez
+    <code>http://localhost:8000/soleil.html</code> dans Chrome. Il faut Chrome sur Android
+    (ou Chrome sur ordinateur) — pas Safari ni Firefox.
+  </div>
+
+  <section class="card" id="connectCard">
+    <div class="storyHead"><h2>Connexion Bluetooth</h2><span class="chip">1er choisi = Soleil</span></div>
+    <p class="hint">Fermez complètement l'application <b>K One</b> avant de connecter. Dans le premier sélecteur, choisissez le robot qui sera <b>le Soleil</b> (tourne la tête, chante, pointe — voix Denise). Pour le 2e robot (Robot B, coureur — voix Henri), cliquez ensuite sur « Connecter Robot B » ou utilisez « Connecter A puis B » (choix séquentiels).</p>
+    <div class="row">
+      <button id="btnConnectSoleil" class="primary">Connecter Soleil (A)</button>
+      <button id="btnConnectMover">Connecter Robot B</button>
+    </div>
+    <div class="row">
+      <button id="btnConnectBoth" class="primary">Connecter A puis B</button>
+      <button id="btnDisconnect" class="ghost">Tout déconnecter</button>
+    </div>
+    <div class="infoLine" id="soleilInfo">Soleil (A) : —</div>
+    <div class="infoLine" id="moverInfo">Robot B : —</div>
+    <label class="check"><input type="checkbox" id="chkAll"> Afficher tous les appareils Bluetooth dans le sélecteur</label>
+    <label class="check"><input type="checkbox" id="chkRehearse"> Répétition sans robot (simulation — aucun paquet Bluetooth envoyé)</label>
+    <label class="check"><input type="checkbox" id="chkWithResponse"> Forcer write-with-response (seulement si les longues écritures échouent)</label>
+
+    <div class="card warnbox" id="autostandWarn" hidden>
+      <b>Attention : autoStand ≠ 1 sur au moins un robot.</b>
+      <div id="autoStandState" style="margin-top:6px"></div>
+      <p class="hint" style="color:#ffd99a">Cette page n'envoie <b>jamais</b> la commande de bascule de posture (qui bascule autoStand à l'aveugle). Pour l'activer, ouvrez l'application K One, basculez « auto-stand » si vous le souhaitez, puis <b>fermez complètement K One</b> et reconnectez ici. Les jeux automatiques restent bloqués tant que autoStand ≠ 1, sauf case ci-dessous.</p>
+    </div>
+    <label class="check"><input type="checkbox" id="chkAllowAutoStand0"> J'ai vérifié la posture du robot : autoriser le jeu même si autoStand ≠ 1</label>
+  </section>
+
+  <section class="card" id="preflightCard">
+    <div class="storyHead"><h2>Sécurité &amp; fichiers carte SD</h2><span class="chip">lecture seule</span></div>
+    <div class="row">
+      <button id="btnState">Lire état 0x0F</button>
+      <button id="btnPreflight">Vérifier la carte (0xE2)</button>
+    </div>
+    <p class="hint" id="preflightResult">La vérification automatique des dossiers SpeAction, 11 et 02 est faite avant chaque mode automatique (en mode son « Téléphone seul », seul SpeAction est exigé : 02 et 11 ne sont pas requis). Si un fichier manque : copier build/soleil/card/ sur la carte en USB, débrancher le câble USB, puis redémarrer le robot.</p>
+  </section>
+
+  <section class="card" id="phoneSoundCard">
+    <div class="storyHead"><h2>Son robot + téléphone</h2><span class="chip">même MP3 des deux côtés</span></div>
+    <p class="hint">Le téléphone embarque les MP3 (Denise, Henri, chants et « Soleil ! » identiques à ceux de la carte) : aucun internet n'est utilisé. En mode <b>Synchronisé</b>, le haut-parleur du robot et celui du téléphone jouent la même phrase en même temps, pour doubler la puissance sonore.</p>
+    <label class="field">Où sort le son (chant, « Soleil ! » et voix)
+      <select id="phoneSoundMode">
+        <option value="sync" selected>Synchronisé : robot + téléphone ensemble</option>
+        <option value="robot">Robot seul (carte SD uniquement, téléphone muet)</option>
+        <option value="phone">Téléphone seul (robots 100 % muets, aucun 0x19)</option>
+      </select>
+    </label>
+    <label class="field">Décalage voix téléphone : <span id="syncOffsetVal">+60</span> ms (chant et paroles 0x19)
+      <input type="range" id="syncOffsetMs" min="-200" max="300" step="5" value="60">
+    </label>
+    <label class="field">Décalage « Soleil ! » sur la pointe : <span id="pointSyncOffsetVal">+40</span> ms
+      <input type="range" id="pointSyncOffsetMs" min="-200" max="300" step="5" value="40">
+    </label>
+    <p class="hint">Si vous entendez un écho : déplacez le curseur par pas de 10–20 ms. Valeur positive = le téléphone attend un peu (le haut-parleur du robot met ~50–100 ms à s'ouvrir). Valeur négative = le téléphone part tout de suite et l'envoi au robot est retardé d'autant. La valeur de « Soleil ! » est celle du script de pointe (tag 0b5c/0b5d).</p>
+    <label class="field">Volume du téléphone : <span id="phoneVolumeVal">100</span> %
+      <input type="range" id="phoneVolume" min="0" max="100" step="5" value="100">
+    </label>
+    <label class="check"><input type="checkbox" id="chkPhoneEffects" checked> Effets du téléphone (sifflet quand attrapé, carillon, fanfare — joués entre les paroles, jamais par-dessus)</label>
+    <div class="row">
+      <button id="btnPhoneSoundTest" class="primary">Tester synchro « Soleil ! » (sans bouger)</button>
+      <button id="btnPhoneFxTest">Tester sifflet / carillon</button>
+    </div>
+    <p class="hint" id="phoneSoundStatus">Astuce : appuyez sur « Tester synchro » puis ajustez les curseurs jusqu'à n'entendre qu'UNE voix nette. Le test de voix n'exécute aucun mouvement ; « Tester « Soleil ! » + pointe » vérifie la pointe et son tag.</p>
+  </section>
+
+  <section class="card" id="selfTestCard">
+    <div class="storyHead"><h2>Auto-test &amp; calibrage</h2><span class="chip">jambes à 0</span></div>
+    <p class="hint">À faire une fois au premier lancement sur un sol dégagé, prêt à rattraper. La pointe debout sans l'affaissement du Punch et le maintien de la tête après « away » doivent être vus à l'œil. Chaque script confirmé à 100 % enregistre sa durée réelle dans le téléphone.</p>
+    <div class="row">
+      <button id="btnAudioTestSoleil">Voix Soleil (A)</button>
+      <button id="btnAudioTestMover">Voix Robot B</button>
+      <button id="btnPointSoundTest">Tester « Soleil ! » + pointe</button>
+    </div>
+    <label class="check"><input type="checkbox" id="calSound"> Inclure les deux scripts « Soleil ! » sonores au calibrage (sinon leurs jumeaux muets, identiques hors tag)</label>
+    <div class="row">
+      <button id="btnCalibrate" class="primary">Calibrer les poses Soleil</button>
+      <button id="btnCalReset" class="ghost">Réinitialiser chronos</button>
+    </div>
+    <div id="calTable">Aucune mesure matérielle pour l'instant — les durées de départ sont des estimations (~0,60 s pour les scripts à 2 records).</div>
+  </section>
+
+  <section class="card" id="gameCard">
+    <div class="storyHead"><h2>Scénarios de jeu</h2><span class="chip">4 modes</span></div>
+    <label class="field">Mode de jeu
+      <select id="modeSelect">
+        <option value="show">Duel des robots (spectacle autonome A contre B)</option>
+        <option value="child_solo">Enfant contre le Soleil (Robot B en soutien optionnel)</option>
+        <option value="child_race">Course : enfant contre Robot B vers le Soleil</option>
+        <option value="manual">Télécommande libre / mode arbitre humain</option>
+      </select>
+    </label>
+    <p class="blurb" id="modeDesc"></p>
+
+    <div id="autoOptions">
+      <div class="grid2">
+        <label class="field">Difficulté (robot B)
+          <select id="difficulty">
+            <option value="facile">Facile (B prudent)</option>
+            <option value="normal" selected>Normal</option>
+            <option value="difficile">Difficile (B téméraire)</option>
+          </select>
+        </label>
+        <label class="field">Manches max
+          <select id="roundsSelect">
+            <option value="5">5 manches</option>
+            <option value="8" selected>8 manches</option>
+            <option value="12">12 manches</option>
+            <option value="0">Jusqu'à victoire (plafond 25)</option>
+          </select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="chkStrictReset" checked> Règle stricte : attrapé = retour à la ligne (0 %), sinon recul de 20 %</label>
+      <label class="check"><input type="checkbox" id="chkSpokenVerdicts" checked> Le Soleil annonce les verdicts à voix haute (Denise)</label>
+      <label class="check"><input type="checkbox" id="chkAutoVerdict" checked> Verdict enfant automatique « Immobile » après 2,4 s si personne n'appuie (décochez en mode arbitre strict)</label>
+    </div>
+
+    <div class="row">
+      <button id="btnStartGame" class="primary">Lancer le jeu / mode</button>
+      <button id="btnSoftStop" class="ghost" disabled>Finir proprement</button>
+    </div>
+    <div class="row">
+      <button id="btnStop" class="danger">STOP D'URGENCE (0x0C)</button>
+      <button id="btnReady" class="ghost" hidden>Robot immobile — réarmer</button>
+    </div>
+    <p class="hint">La pause secrète avant « Soleil ! » n'est jamais affichée à l'écran pour que les enfants ne puissent pas lire le compte à rebours. Un joueur attrapé <b>termine toujours son mouvement</b> : la pointe le désigne sans l'interrompre.</p>
+  </section>
+
+  <section class="card stage" id="stage">
+    <div class="stageHead"><span id="stageTitle">Prêt</span><span class="chip" id="stageState">en attente</span></div>
+    <p class="caption" id="caption">…</p>
+    <p id="captionSub"></p>
+
+    <div id="progressPanel">
+      <div class="scoreMeta"><span id="roundInfo">Manche 0</span><span id="scoreInfo"></span></div>
+      <div id="barChildRow" hidden>
+        <div class="barLabel"><span>Enfant (position réelle sur le sol)</span><span id="barChildText">0 %</span></div>
+        <div class="bar"><div id="barChildFill"></div></div>
+      </div>
+      <div id="barBRow" hidden>
+        <div class="barLabel"><span id="barBLabel">Robot B (progression vers le Soleil)</span><span id="barBText">0 %</span></div>
+        <div class="bar"><div id="barBFill"></div></div>
+      </div>
+    </div>
+
+    <div id="verdictRow" hidden>
+      <div class="row">
+        <button id="btnVerdictCaught" class="danger verdictBtn">✋ Attrapé ! (a bougé)</button>
+        <button id="btnVerdictClean" class="ok verdictBtn">✔ Immobile !</button>
+      </div>
+      <p id="verdictHint">L'enfant doit être comme une statue pendant que le Soleil pointe.</p>
+    </div>
+  </section>
+
+  <section class="card" id="manualCard">
+    <div class="storyHead"><h2>Télécommande « Soleil » &amp; arbitre</h2><span class="chip">1 lien à la fois</span></div>
+    <p class="hint">Marche dès que le Soleil (A) est connecté — pas besoin de lancer une partie. En cas de double appui rapide, une seule séquence tourne à la fois.</p>
+
+    <h3>Chant, pointe et tête sur le Soleil (A)</h3>
+    <div class="moveGrid">
+      <button class="move" id="mBtnChantSoleil"><span class="nm">Un deux trois… Soleil !</span><span class="sub">tête de côté, chant, pause secrète, pointe « Soleil ! »</span></button>
+      <button class="move" id="mBtnSilentCycle"><span class="nm">Manche auto silencieuse</span><span class="sub">chant du robot → pause → pointe sans « Soleil ! »</span></button>
+      <button class="move" id="mBtnChantOnly"><span class="nm">Chant seul (puis tête tournée)</span><span class="sub">l'humain crie « Soleil ! » quand il veut</span></button>
+      <button class="move" id="mBtnPointSilent"><span class="nm">Pointer en silence</span><span class="sub">l'humain crie « Soleil ! », le robot ne fait aucun son</span></button>
+      <button class="move" id="mBtnPointSound"><span class="nm">Pointer + « Soleil ! »</span><span class="sub">gauche/droite · robot (tag) + téléphone selon le mode son</span></button>
+      <button class="move" id="mBtnNeutral"><span class="nm">Pose neutre</span><span class="sub">annule bras tendu / tête penchée</span></button>
+      <button class="move" id="mBtnAwayLeft"><span class="nm">Tête tournée à gauche</span><span class="sub">tient la tête de côté, jambes neutres</span></button>
+      <button class="move" id="mBtnAwayRight"><span class="nm">Tête tournée à droite</span><span class="sub">tient la tête de côté, jambes neutres</span></button>
+      <button class="move" id="mBtnScanLeft"><span class="nm">Balayage regard gauche</span><span class="sub">petit coup d'œil gauche (~18°)</span></button>
+      <button class="move" id="mBtnScanRight"><span class="nm">Balayage regard droit</span><span class="sub">petit coup d'œil droit (~18°)</span></button>
+    </div>
+
+    <h3>Gestes silencieux (clones sans effet sonore)</h3>
+    <label class="field">Robot qui exécute ces gestes
+      <select id="manualTarget">
+        <option value="B">Robot B (s'il est connecté)</option>
+        <option value="A">Soleil (A)</option>
+      </select>
+    </label>
+    <div class="moveGrid">
+      <button class="move" id="mBtnTiltL"><span class="nm">Penché à gauche</span><span class="sub">silencieux · ~1,7 s</span></button>
+      <button class="move" id="mBtnTiltR"><span class="nm">Penché à droite</span><span class="sub">silencieux · ~1,8 s</span></button>
+      <button class="move" id="mBtnCross"><span class="nm">Bras croisés</span><span class="sub">silencieux · ~1,8 s</span></button>
+      <button class="move" id="mBtnHello"><span class="nm">Coucou de la main</span><span class="sub">silencieux · ~6,5 s</span></button>
+      <button class="move" id="mBtnFire"><span class="nm">Tir laser (long !)</span><span class="sub">silencieux · ~13,9 s mesurés</span></button>
+      <button class="move" id="mBtnCelebrateSilent"><span class="nm">Célébration muette</span><span class="sub">silencieuse · ~6,7 s</span></button>
+    </div>
+
+    <h3>Voix (une seule phrase à la fois, synchro selon le mode)</h3>
+    <div class="row">
+      <button id="mBtnSaySoleil">Le Soleil parle</button>
+      <button id="mBtnSayMover">Robot B parle</button>
+    </div>
+    <div class="row">
+      <button id="mBtnPhoneSoleil" class="ok">📣 Téléphone crie « Soleil ! »</button>
+      <button id="mBtnWhistle">🔊 Sifflet d'arbitre</button>
+    </div>
+    <p class="hint">Ces deux boutons font parler uniquement le haut-parleur du téléphone (même sans robot connecté). Idéal avec « Chant seul (puis tête tournée) » ou « Pointer en silence » quand un adulte arbitre.</p>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:14px">Règles de sécurité intégrées</h2>
+    <ul class="safety">
+      <li><b>Jamais de bascule de posture (autoStand)</b> : la page lit l'état via <code>0x0F</code> et avertit si autoStand ≠ 1.</li>
+      <li><b>Jambes à 0</b> sur tous les scripts maison et clones ; aucun pas, aucune marche, aucune rotation de jambes.</li>
+      <li><b>Jamais deux mouvements ou deux voix sur le même robot en même temps</b> ; les gestes simultanés de l'autre robot sont toujours des clones muets (<code>fc fc</code>).</li>
+      <li><b>Un joueur attrapé termine son mouvement</b> ; seul le bouton rouge STOP D'URGENCE envoie <code>0x0C</code>.</li>
+      <li><b>Timeout ou erreur Bluetooth</b> : arrêt du jeu, blocage des mouvements jusqu'à reconnexion (le robot peut encore être en mouvement).</li>
+    </ul>
+  </section>
+
+  <details class="card diag" id="diag">
+    <summary>Journal technique et diagnostics</summary>
+    <div class="diagrow"><span class="k">Service BLE</span><span class="v">0000ffe0-…34fb</span></div>
+    <div class="diagrow"><span class="k">Commandes</span><span class="v">0x17 action · 0x19 audio · 0x0F état · 0xE2 liste · 0x0C stop</span></div>
+    <div class="diagrow"><span class="k">Absent volontairement</span><span class="v">Bascule de posture (autoStand) — jamais émise</span></div>
+    <div class="diagbtns row">
+      <button id="btnCopyLog" class="ghost">Copier le journal</button>
+      <button id="btnClearLog" class="ghost">Effacer</button>
+    </div>
+    <div id="log"></div>
+  </details>
+</div>
+
+<script>/*__FRAMES__*/
+</script>
+<script>/*__SOLEIL_DATA__*/
+</script>
+<script>/*__SOLEIL__*/
+</script>
+</body>
+</html>
