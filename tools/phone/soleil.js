@@ -37,10 +37,10 @@
   var FOLDERS = ["SpeAction", "11", "02"];
   var ALLOWED_TX = { 1: true, 23: true, 25: true, 12: true, 15: true, 226: true };  // 01,17,19,0c,0f,e2
   var WALK_DEFAULTS = {
-    burstMs: 2600,
+    burstMs: 2000,
     settleMs: 1200,
-    maxBurstsPerRound: 3,
-    gainPerBurst: 0.09,
+    maxBurstsPerRound: 1,
+    gainPerBurst: 0.20,
     maxBurstsPerGame: 24
   };
   var KEEP_REHEARSAL = true;
@@ -351,12 +351,14 @@
   }
 
   // Sleep for ms, rejecting with abortError as soon as state.abort becomes true.
+  // An optional shouldStop predicate cuts the wait short cleanly (no abort).
   // softStop deliberately does NOT interrupt: the current speech/stunt finishes.
-  function sleepCancellable(ms) {
+  function sleepCancellable(ms, shouldStop) {
     var deadline = now() + Math.max(0, ms);
     return new Promise(function (resolve, reject) {
       function tick() {
         if (state.abort) { reject(abortError()); return; }
+        if (shouldStop && shouldStop()) { resolve(); return; }
         var left = deadline - now();
         if (left <= 0) { resolve(); return; }
         setTimeout(tick, Math.min(40, left));
@@ -722,13 +724,15 @@
 
     return sendFrame(link, "forward", null, opts.label || "MARCHE AVANT 0x01").then(function () {
       if (opts.onStart) { try { opts.onStart(now()); } catch (e) {} }
-      return sleepCancellable(burstMs);
+      return sleepCancellable(burstMs, opts.shouldCut);
     }).then(function () {
       // Red STOP / disconnect / failed write already sent (or refused) 0x0C;
       // send nothing further on a blocked or reconnect-required link.
       if (state.abort || state.blocked || link.aborted || link.needsReconnect ||
           !isLinkUp(link)) return false;
       return sendFrame(link, "stop", null, "FIN DE MARCHE 0x0C").then(function () {
+        var tStop = now();
+        if (opts.onStopSent) { try { opts.onStopSent(tStop); } catch (e) {} }
         log(tagOf(link) + "impulsion terminée (0x0C), stabilisation " + settleMs + " ms", "ok");
         return true;
       });
@@ -751,8 +755,10 @@
     });
   }
 
-  // A forward-run controller: repeated short 0x01 bursts while `running`,
-  // stoppable at any moment (current burst always ends cleanly with 0x0C).
+  // A forward-run controller: repeated short 0x01 bursts while `running`.
+  // Every burst records the moment its 0x0C was actually written (`stopAt`), so
+  // the Soleil verdict at T_soleil is based on the real robot state, not on
+  // JavaScript bookkeeping that lags behind the GATT write.
   // `freeze()` is called at T_soleil: no further burst starts, and its promise
   // resolves only after the in-flight burst's 0x0C + settle (caught player
   // finishes its move before A points).
@@ -764,8 +770,11 @@
       running: false,
       frozen: false,
       bursts: 0,
-      cleanBursts: 0,
       inFlight: false,
+      burst: null,            // { startedAt, stopAt: null } for the in-flight burst
+      burstsDone: [],         // finished burst records
+      cutRequested: false,
+      inFlightPromise: null,
       maxBursts: Math.max(1, Number(opts.maxBursts) || cfg.maxBurstsPerRound),
       onCleanBurst: opts.onCleanBurst || null,
       promise: Promise.resolve()
@@ -786,20 +795,31 @@
       }
       ctrl.bursts += 1;
       ctrl.inFlight = true;
-      return runForwardBurst(link, { label: opts.label || "COURSE AVANT 0x01" }).then(function (ok) {
+      ctrl.cutRequested = false;
+      var rec = { startedAt: now(), stopAt: null };
+      ctrl.burst = rec;
+      var burstP = runForwardBurst(link, {
+        label: opts.label || "COURSE AVANT 0x01",
+        shouldCut: function () { return ctrl.cutRequested; },
+        onStopSent: function (t) { rec.stopAt = t; }
+      }).then(function (ok) {
         ctrl.inFlight = false;
-        if (!ok) { ctrl.running = false; return; }
-        if (ctrl.running && !ctrl.frozen && !state.softStop) {
-          ctrl.cleanBursts += 1;
-          if (ctrl.onCleanBurst) ctrl.onCleanBurst(ctrl.cleanBursts);
+        ctrl.burst = null;
+        if (rec.stopAt !== null) {
+          ctrl.burstsDone.push(rec);
+          if (ctrl.onCleanBurst) ctrl.onCleanBurst(ctrl.burstsDone.length);
         }
+        if (!ok) { ctrl.running = false; return; }
         return loop();
       }, function (err) {
         ctrl.inFlight = false;
+        ctrl.burst = null;
         ctrl.running = false;
         if (isAbortLike(err)) return;
         throw err;
       });
+      ctrl.inFlightPromise = burstP;
+      return burstP;
     }
     ctrl.start = function () {
       if (ctrl.running || ctrl.frozen) return ctrl.promise;
@@ -808,10 +828,13 @@
       return ctrl.promise;
     };
     ctrl.stop = function () { ctrl.running = false; };
+    // Child's STOP B: end the in-flight 0x01 burst promptly with 0x0C + settle.
+    ctrl.cut = function () { ctrl.cutRequested = true; };
     ctrl.freeze = function () {
       ctrl.running = false;
       ctrl.frozen = true;
-      return ctrl.promise;
+      var ps = [ctrl.promise, ctrl.inFlightPromise].filter(Boolean);
+      return Promise.all(ps);
     };
     return ctrl;
   }
@@ -848,7 +871,7 @@
         ? "enfant : RUN — Robot B avance vers le Soleil (0x01)"
         : "enfant : RUN pré-armé pour la prochaine manche", "info");
     } else {
-      if (ctrl) ctrl.stop();
+      if (ctrl) { ctrl.stop(); ctrl.cut(); }
       log(state.gameRunning
         ? "enfant : STOP B — fin de l'impulsion en cours (0x0C)"
         : "enfant : RUN désarmé", "info");
@@ -2276,11 +2299,22 @@
           var runner = opts.runnerB || null;
           var runnerInfo = null;
           if (runner) {
+            var tJudge = now();
+            var actBurst = runner.burst;
+            var stoppedBeforeSoleil = function (rec) {
+              return !!(rec && rec.stopAt !== null && rec.stopAt <= tJudge);
+            };
+            // Caught ONLY if a 0x01 burst was still active (0x0C not yet sent)
+            // when the Soleil shouted. A burst already stopped by 0x0C is clean
+            // even if its settle timer or JS callback has not finished yet.
+            var caught = !!(actBurst && !stoppedBeforeSoleil(actBurst));
+            var cleanBursts = runner.burstsDone.filter(stoppedBeforeSoleil).length +
+                              (stoppedBeforeSoleil(actBurst) ? 1 : 0);
             runnerInfo = {
               inFlight: !!runner.inFlight,
-              cleanBursts: runner.cleanBursts,
+              cleanBursts: cleanBursts,
               bursts: runner.bursts,
-              caught: !!runner.inFlight
+              caught: caught
             };
             if (opts.childRun) {
               state.childRunWanted = false;
@@ -2289,6 +2323,9 @@
             }
             if (runnerInfo.caught) {
               log(tagOf(runner.link) + "attrapé en pleine marche à « Soleil ! » : fin de l'impulsion (0x0C) avant la pointe", "warn");
+            } else if (cleanBursts > 0) {
+              log(tagOf(runner.link) + "arrêté avant « Soleil ! » (" + cleanBursts +
+                  " impulsion(s) propres) — B avance", "ok");
             }
           }
           // A caught runner finishes its current burst + 0x0C + settle before
@@ -2715,26 +2752,6 @@
     });
   }
 
-  // After all speech/fanfare has ended, both robots visibly run forward once
-  // together for the final parade (clear floor, 0x01 -> 0x0C -> settle).
-  function victoryRunParade(gameSeq) {
-    if (!isRunMode(state.activeMode) || !isLinkUp(state.links.B)) return Promise.resolve();
-    gameCheck(gameSeq);
-    setCaption("Défilé final : A et B avancent !", "done");
-    setStageSub("sol dégagé — marche avant 0x01 puis 0x0C");
-    log("défilé final : A et B avancent ensemble d'une impulsion (0x01 → 0x0C)", "stunt");
-    return withAudio(function () {
-      return Promise.all([state.links.A, state.links.B].map(function (l) {
-        return chainOn(l, "taskChain", function () {
-          return runForwardBurstLocked(l, { label: "DÉFILÉ FINAL 0x01" });
-        });
-      }));
-    }).then(function () {
-      gameCheck(gameSeq);
-      return doAction(state.links.A, DATA.scripts["soleil neutral"], {});
-    });
-  }
-
   function winSequence(winner, gameSeq) {
     gameCheck(gameSeq);
     var a = state.links.A, b = state.links.B;
@@ -2800,8 +2817,6 @@
           }));
         });
       });
-    }).then(function () {
-      return victoryRunParade(gameSeq);
     });
   }
 

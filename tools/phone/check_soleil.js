@@ -613,8 +613,8 @@ function makePage(opts) {
     speakPadS: 0.03, chantTailPadS: 0.02,
     extraPauseMinS: 0.03, extraPauseMaxS: 0.06,
     verdictAutoS: 0.12, timeoutFactor: 3, timeoutPadS: 0.2, minTimeoutS: 0.45,
-    walkBurstMs: 30, walkSettleMs: 12, walkMaxBurstsPerRound: 3,
-    walkGainPerBurst: 0.09, walkMaxBurstsPerGame: 24
+    walkBurstMs: 30, walkSettleMs: 12, walkMaxBurstsPerRound: 1,
+    walkGainPerBurst: 0.20, walkMaxBurstsPerGame: 24
   });
   Object.keys(D.clips).forEach(function (id) {
     var c = D.clips[id];
@@ -1433,7 +1433,7 @@ async function testLocomotionAndRunModes() {
     "txA=" + JSON.stringify(allTx(man).filter(function (e) { return e.device === "A"; })
       .map(function (e) { return e.type + "@" + (e.t - fwdA[0].t); })));
 
-  // Autonomous race against time/rounds: B physically runs, both robots parade at the end.
+  // Autonomous race against time/rounds: B physically runs, A never walks.
   var auto = makePage({
     deviceSpecs: [
       { id: "A", name: "K1-ALPHA", clockMs: 80 },
@@ -1456,8 +1456,8 @@ async function testLocomotionAndRunModes() {
     " lastResult=" + JSON.stringify(auto.K1Soleil.state.lastResult) +
     " burstsB=" + fwdB.length +
     " log=" + auto.K1Soleil.getLogText().slice(-700));
-  check("auto_run victory parade makes both A and B advance (0x01)",
-    fwdA2.length >= 1 && fwdB.length >= 1,
+  check("no end-of-game parade: A never walks in auto_run",
+    fwdA2.length === 0 && auto.K1Soleil.getLogText().indexOf("défilé final") === -1,
     "fwdA=" + fwdA2.length + " fwdB=" + fwdB.length);
   check("auto_run never polls 0x0F while any robot walks",
     txOfType(auto, 15, "A").concat(txOfType(auto, 15, "B")).every(function (q) {
@@ -1486,7 +1486,7 @@ async function testLocomotionAndRunModes() {
   await timed.els.btnStartGame.click();
   check("auto_run countdown expiry gives the win to the Soleil without racing",
     timed.K1Soleil.state.lastResult && timed.K1Soleil.state.lastResult.winner === "soleil" &&
-    timed.K1Soleil.state.pos.B === 0 && timed.K1Soleil.state.walkBurstsTotal === 2,
+    timed.K1Soleil.state.pos.B === 0 && timed.K1Soleil.state.walkBurstsTotal === 0,
     "lastResult=" + JSON.stringify(timed.K1Soleil.state.lastResult) +
     " pos=" + JSON.stringify(timed.K1Soleil.state.pos) +
     " bursts=" + timed.K1Soleil.state.walkBurstsTotal);
@@ -1517,6 +1517,41 @@ async function testLocomotionAndRunModes() {
     " phone=" + JSON.stringify(child.log.phonePlayLog.map(function (p) { return p.id; })) +
     " log=" + child.K1Soleil.getLogText().slice(-700));
   soundInvariants(child, "child_run keeps all sounds non-overlapping");
+  check("B stopped by 0x0C before « Soleil ! » is judged clean, not still running",
+    child.K1Soleil.state.pos.B > 0 &&
+    child.K1Soleil.getLogText().indexOf("arrêté avant « Soleil ! »") !== -1 &&
+    child.K1Soleil.getLogText().indexOf("attrapé en pleine marche") === -1,
+    "pos=" + JSON.stringify(child.K1Soleil.state.pos) +
+    " log=" + child.K1Soleil.getLogText().slice(-500));
+
+  // Child STOP B cuts the in-flight 0x01 burst promptly with 0x0C (no waiting
+  // for the full burst) and B is judged clean if the stop lands before T_soleil.
+  var cut = makePage({
+    deviceSpecs: [
+      { id: "A", name: "K1-ALPHA", clockMs: 80 },
+      { id: "B", name: "K1-BETA", clockMs: 80 }
+    ], chooser: ["A", "B"]
+  });
+  await cut.els.btnConnectBoth.click();
+  cut.K1Soleil.data.timing.walkBurstMs = 900;
+  cut.els.modeSelect.value = "child_run";
+  cut.els.modeSelect.dispatchEvent({ type: "change" });
+  cut.els.roundsSelect.value = "1";
+  cut.els.chkSpokenVerdicts.checked = false;
+  await cut.els.btnChildRunStop.click();     // arm RUN before the game starts
+  var cutP = cut.els.btnStartGame.click();
+  await waitFor(function () { return txOfType(cut, 1, "B").length >= 1; }, "B started walking");
+  await cut.els.btnChildRunStop.click();     // STOP B while the burst is in flight
+  await cutP;
+  var cutFwd = txOfType(cut, 1, "B")[0];
+  var cutStop = txOfType(cut, 12, "B")[0];
+  check("child STOP B ends the in-flight burst promptly with 0x0C and B is clean",
+    cutStop && cutStop.t - cutFwd.t < 300 &&
+    cut.K1Soleil.state.pos.B > 0 &&
+    cut.K1Soleil.getLogText().indexOf("attrapé en pleine marche") === -1,
+    "burst->stop=" + (cutStop && cutStop.t - cutFwd.t) + "ms" +
+    " pos=" + JSON.stringify(cut.K1Soleil.state.pos) +
+    " log=" + cut.K1Soleil.getLogText().slice(-500));
 
   // Caught while still running: the last step ends with 0x0C BEFORE A points.
   var caught = makePage({
@@ -1526,7 +1561,7 @@ async function testLocomotionAndRunModes() {
     ], chooser: ["A", "B"]
   });
   await caught.els.btnConnectBoth.click();
-  caught.K1Soleil.data.timing.walkBurstMs = 350;   // burst outlasts the blind window
+  caught.K1Soleil.data.timing.walkBurstMs = 1200;  // burst definitely outlasts the blind window
   caught.els.modeSelect.value = "child_run";
   caught.els.roundsSelect.value = "1";
   caught.els.chkSpokenVerdicts.checked = false;
@@ -1550,6 +1585,38 @@ async function testLocomotionAndRunModes() {
     " point=" + (aPoints[0] && aPoints[0].t) +
     " log=" + caught.K1Soleil.getLogText().slice(-700));
   soundInvariants(caught, "caught child_run keeps all sounds non-overlapping");
+
+  // Hardware-realistic timing: with a 2.0s burst and real chant/pause lengths,
+  // B must be able to win an autonomous race (regression for "B always loses").
+  var real = makePage({
+    deviceSpecs: [
+      { id: "A", name: "K1-ALPHA", clockMs: 80 },
+      { id: "B", name: "K1-BETA", clockMs: 80 }
+    ], chooser: ["A", "B"]
+  });
+  await real.els.btnConnectBoth.click();
+  real.K1Soleil._test.setRng(mulberry32(7));
+  real.K1Soleil.data.timing.extraPauseMinS = 0.35;
+  real.K1Soleil.data.timing.extraPauseMaxS = 2.4;
+  real.K1Soleil.data.timing.walkBurstMs = 2000;
+  real.K1Soleil.data.timing.walkSettleMs = 1200;
+  Object.keys(real.K1Soleil.data.clips).forEach(function (id) {
+    if ((real.K1Soleil.data.pools.chants || []).map(String).indexOf(String(id)) !== -1) {
+      real.K1Soleil.data.clips[id].seconds = STATIC_DATA.clips[id].seconds;
+    }
+  });
+  real.els.modeSelect.value = "auto_run";
+  real.els.roundsSelect.value = "8";
+  real.els.runTimeSelect.value = "120";
+  real.els.chkSpokenVerdicts.checked = false;
+  await real.els.btnStartGame.click();
+  check("auto_run with hardware timings: B can win the race",
+    real.K1Soleil.state.lastResult && real.K1Soleil.state.lastResult.winner === "B" &&
+    real.K1Soleil.state.pos.B >= 1,
+    "lastResult=" + JSON.stringify(real.K1Soleil.state.lastResult) +
+    " pos=" + JSON.stringify(real.K1Soleil.state.pos) +
+    " log=" + real.K1Soleil.getLogText().slice(-800));
+  soundInvariants(real, "hardware-timed auto_run keeps all sounds non-overlapping");
 
   // Emergency STOP during a forward burst: 0x0C right away, no other frame, blocks until ready.
   var emerg = makePage({ deviceSpecs: [{ id: "A", name: "K1-ALPHA" }], chooser: ["A"] });
