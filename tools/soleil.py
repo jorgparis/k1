@@ -190,6 +190,13 @@ TIMING = {
     "timeoutPadS": 3.0,
     "minTimeoutS": 8.0,
     "maxRoundsCap": 25,
+    # Real forward locomotion (0x01 burst -> 0x0C -> settle). Calibration from
+    # k1lib/core.py: ~1s stance entry + ~1400ms/stride, ~1200ms settle after stop.
+    "walkBurstMs": 2600,
+    "walkSettleMs": 1200,
+    "walkMaxBurstsPerRound": 3,
+    "walkGainPerBurst": 0.09,
+    "walkMaxBurstsPerGame": 24,
 }
 
 

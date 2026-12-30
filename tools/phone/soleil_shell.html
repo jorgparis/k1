@@ -246,16 +246,24 @@
   </section>
 
   <section class="card" id="gameCard">
-    <div class="storyHead"><h2>Scénarios de jeu</h2><span class="chip">4 modes</span></div>
+    <div class="storyHead"><h2>Scénarios de jeu</h2><span class="chip">6 modes</span></div>
     <label class="field">Mode de jeu
       <select id="modeSelect">
         <option value="show">Duel des robots (spectacle autonome A contre B)</option>
+        <option value="auto_run">Course auto contre la montre (B court vraiment vers A)</option>
+        <option value="child_run">Soleil auto + Robot B au RUN / STOP par l'enfant</option>
         <option value="child_solo">Enfant contre le Soleil (Robot B en soutien optionnel)</option>
         <option value="child_race">Course : enfant contre Robot B vers le Soleil</option>
         <option value="manual">Télécommande libre / mode arbitre humain</option>
       </select>
     </label>
     <p class="blurb" id="modeDesc"></p>
+
+    <div class="card warnbox" id="runSafetyWarn" hidden>
+      <b>⚠️ Marche avant réelle (0x01) :</b> le robot avance pour de vrai sur le sol.
+      Dégagez entièrement la zone, éloignez bords, meubles et escaliers, et restez prêt à rattraper.
+      Chaque impulsion est courte (2,6 s) puis arrêtée par <code>0x0C</code> et stabilisée.
+    </div>
 
     <div id="autoOptions">
       <div class="grid2">
@@ -277,7 +285,19 @@
       </div>
       <label class="check"><input type="checkbox" id="chkStrictReset" checked> Règle stricte : attrapé = retour à la ligne (0 %), sinon recul de 20 %</label>
       <label class="check"><input type="checkbox" id="chkSpokenVerdicts" checked> Le Soleil annonce les verdicts à voix haute (Denise)</label>
-      <label class="check"><input type="checkbox" id="chkAutoVerdict" checked> Verdict enfant automatique « Immobile » après 2,4 s si personne n'appuie (décochez en mode arbitre strict)</label>
+      <label class="check" id="autoVerdictRow"><input type="checkbox" id="chkAutoVerdict" checked> Verdict enfant automatique « Immobile » après 2,4 s si personne n'appuie (décochez en mode arbitre strict)</label>
+    </div>
+
+    <div id="runOptions" hidden>
+      <label class="field">Chronomètre (B doit toucher le Soleil avant la fin)
+        <select id="runTimeSelect">
+          <option value="60">60 secondes</option>
+          <option value="90">90 secondes</option>
+          <option value="120" selected>120 secondes</option>
+          <option value="180">180 secondes</option>
+        </select>
+      </label>
+      <p class="hint">Le chronomètre et le nombre de manches limitent la course ; si B atteint 100 % avant la fin, B gagne, sinon le Soleil tient la ligne. À chaque manche, B avance par impulsions réelles (<code>0x01</code> puis <code>0x0C</code>), jamais pendant la pointe.</p>
     </div>
 
     <div class="row">
@@ -305,6 +325,13 @@
       <div id="barBRow" hidden>
         <div class="barLabel"><span id="barBLabel">Robot B (progression vers le Soleil)</span><span id="barBText">0 %</span></div>
         <div class="bar"><div id="barBFill"></div></div>
+      </div>
+    </div>
+
+    <div id="runControlRow" hidden>
+      <p class="hint" id="runStateText">Appuyez sur « COURIR » avant ou pendant « Un, deux, trois » pour faire avancer Robot B, puis sur « STOP B » avant « Soleil ! ».</p>
+      <div class="row">
+        <button id="btnChildRunStop" class="ok verdictBtn">▶ COURIR (B)</button>
       </div>
     </div>
 
@@ -361,15 +388,25 @@
       <button id="mBtnWhistle">🔊 Sifflet d'arbitre</button>
     </div>
     <p class="hint">Ces deux boutons font parler uniquement le haut-parleur du téléphone (même sans robot connecté). Idéal avec « Chant seul (puis tête tournée) » ou « Pointer en silence » quand un adulte arbitre.</p>
+
+    <h3>Marche avant réelle (sol dégagé, prêt à rattraper)</h3>
+    <div class="row">
+      <button id="mBtnRunForwardA" class="ok">▶ Soleil (A) avance</button>
+      <button id="mBtnRunForwardB" class="ok">▶ Robot B avance</button>
+    </div>
+    <div class="row">
+      <button id="mBtnRunStop" class="ghost">■ Arrêter la marche (0x0C)</button>
+    </div>
+    <p class="hint">Une impulsion <code>0x01</code> de 2,6 s suivie de <code>0x0C</code> puis 1,2 s de stabilisation. Aucun <code>0x0F</code> pendant la marche, une seule commande à la fois par robot.</p>
   </section>
 
   <section class="card">
     <h2 style="font-size:14px">Règles de sécurité intégrées</h2>
     <ul class="safety">
       <li><b>Jamais de bascule de posture (autoStand)</b> : la page lit l'état via <code>0x0F</code> et avertit si autoStand ≠ 1.</li>
-      <li><b>Jambes à 0</b> sur tous les scripts maison et clones ; aucun pas, aucune marche, aucune rotation de jambes.</li>
-      <li><b>Jamais deux mouvements ou deux voix sur le même robot en même temps</b> ; les gestes simultanés de l'autre robot sont toujours des clones muets (<code>fc fc</code>).</li>
-      <li><b>Un joueur attrapé termine son mouvement</b> ; seul le bouton rouge STOP D'URGENCE envoie <code>0x0C</code>.</li>
+      <li><b>Jambes à 0</b> sur tous les scripts maison et clones ; la vraie locomotion passe uniquement par la trame <code>0x01</code> (marche avant, impulsions courtes et plafonnées, <code>0x0C</code> en fin d'impulsion).</li>
+      <li><b>Jamais deux mouvements ou deux voix sur le même robot en même temps</b> ; les gestes simultanés de l'autre robot sont toujours des clones muets (<code>fc fc</code>), et la marche avant ne produit aucun son.</li>
+      <li><b>Un joueur attrapé termine son pas</b> (fin d'impulsion + <code>0x0C</code> avant la pointe) ; le bouton rouge STOP D'URGENCE envoie <code>0x0C</code> immédiatement et bloque tout jusqu'au réarmement.</li>
       <li><b>Timeout ou erreur Bluetooth</b> : arrêt du jeu, blocage des mouvements jusqu'à reconnexion (le robot peut encore être en mouvement).</li>
     </ul>
   </section>
@@ -377,7 +414,7 @@
   <details class="card diag" id="diag">
     <summary>Journal technique et diagnostics</summary>
     <div class="diagrow"><span class="k">Service BLE</span><span class="v">0000ffe0-…34fb</span></div>
-    <div class="diagrow"><span class="k">Commandes</span><span class="v">0x17 action · 0x19 audio · 0x0F état · 0xE2 liste · 0x0C stop</span></div>
+    <div class="diagrow"><span class="k">Commandes</span><span class="v">0x01 marche avant · 0x17 action · 0x19 audio · 0x0F état · 0xE2 liste · 0x0C stop</span></div>
     <div class="diagrow"><span class="k">Absent volontairement</span><span class="v">Bascule de posture (autoStand) — jamais émise</span></div>
     <div class="diagbtns row">
       <button id="btnCopyLog" class="ghost">Copier le journal</button>

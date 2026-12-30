@@ -1,17 +1,19 @@
 /* "Un, deux, trois, soleil" — two-robot / child playground game on Web Bluetooth.
  *
  * Safety invariants baked into this file:
- *   - Only five frame types can ever leave sendFrame: 0x17 (action), 0x19 (audio),
- *     0x0c (emergency stop, only from btnStop / disconnect), 0x0f (read state,
- *     only when idle on taskChain) and 0xe2 (card folder list). The posture
- *     toggle command is refused by an explicit allowlist and never constructed.
+ *   - Only six frame types can ever leave sendFrame: 0x01 (forward locomotion),
+ *     0x17 (action), 0x19 (audio), 0x0c (end-of-walk / emergency stop / disconnect),
+ *     0x0f (read state, only when idle on taskChain) and 0xe2 (card folder list).
+ *     The posture toggle command is refused by an explicit allowlist and never
+ *     constructed.
  *   - Lock order is always global audioChain (outer) -> per-link taskChain
  *     (inner). Silent scripts and directory/state reads never take audioChain;
  *     sounding scripts and speech always hold audioChain so two voices/tags
  *     never overlap and speech never overlaps a stunt on the same robot.
- *   - Never interrupt a running stunt: a caught player's move finishes. Only
- *     the red emergency button sends 0x0c, which then blocks all motion until
- *     the user visually confirms the robot is still and presses btnReady.
+ *   - Never interrupt a running stunt: a caught player's move finishes. A
+ *     forward walk ends with its own 0x0c + settle; the red emergency button
+ *     sends 0x0c immediately and blocks all motion until the user visually
+ *     confirms the robot is still and presses btnReady.
  *   - On a progress timeout or a failed GATT write, mark that link
  *     needsReconnect, stop the game, and send NOTHING else automatically (not
  *     even a stop frame) until that link has been freshly reconnected.
@@ -33,7 +35,14 @@
 
   var LS_KEY = "k1.soleil.clocks.v1";
   var FOLDERS = ["SpeAction", "11", "02"];
-  var ALLOWED_TX = { 23: true, 25: true, 12: true, 15: true, 226: true };  // 17,19,0c,0f,e2
+  var ALLOWED_TX = { 1: true, 23: true, 25: true, 12: true, 15: true, 226: true };  // 01,17,19,0c,0f,e2
+  var WALK_DEFAULTS = {
+    burstMs: 2600,
+    settleMs: 1200,
+    maxBurstsPerRound: 3,
+    gainPerBurst: 0.09,
+    maxBurstsPerGame: 24
+  };
   var KEEP_REHEARSAL = true;
   void KEEP_REHEARSAL;
   var SILENT_WAV_URI = "data:audio/wav;base64,UklGRqQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
@@ -110,6 +119,7 @@
       simActionCount: 0,
       stream: { remainder: null },
       action: null,
+      walking: false,
       speaking: false,
       speechPending: 0,
       writeChain: Promise.resolve(),
@@ -157,7 +167,13 @@
     phoneMediaUnlocked: false,
     phoneAudioCtxReady: false,
     phoneFxPending: false,
-    phoneSpeakPending: false
+    phoneSpeakPending: false,
+    runDeadlineMs: null,
+    runClockTimer: null,
+    childRunCtrl: null,
+    childRunWanted: false,
+    childRunOpen: false,
+    walkBurstsTotal: 0
   };
 
   function isRehearse() {
@@ -669,6 +685,176 @@
     return withAudio(function () {
       return chainOn(link, "taskChain", function () { return rawAction(link, path, opts); });
     });
+  }
+
+  // ---------------------------------------------------- real forward locomotion
+  // 0x01 is a continuous walk, with no progress-100 notification: we drive it
+  // with short timed bursts, always closed by 0x0C + settle, serialized on the
+  // link's taskChain. Never poll 0x0F mid-walk (that suppresses 0x17 progress
+  // on hardware). No audio is emitted by a walk.
+  function walkCfg() {
+    var t = DATA.timing || {};
+    function val(k, def) {
+      var v = Number(t[k]);
+      return isFinite(v) && v > 0 ? v : def;
+    }
+    return {
+      burstMs: val("walkBurstMs", WALK_DEFAULTS.burstMs),
+      settleMs: val("walkSettleMs", WALK_DEFAULTS.settleMs),
+      maxBurstsPerRound: Math.max(1, Math.floor(val("walkMaxBurstsPerRound", WALK_DEFAULTS.maxBurstsPerRound))),
+      gainPerBurst: val("walkGainPerBurst", WALK_DEFAULTS.gainPerBurst),
+      maxBurstsPerGame: Math.max(1, Math.floor(val("walkMaxBurstsPerGame", WALK_DEFAULTS.maxBurstsPerGame)))
+    };
+  }
+
+  // Takes NO locks: caller must already hold link.taskChain.
+  function runForwardBurstLocked(link, opts) {
+    opts = opts || {};
+    checkRunnable(link);
+    var cfg = walkCfg();
+    var burstMs = Math.max(50, Number(opts.burstMs) || cfg.burstMs);
+    var settleMs = Number(opts.settleMs);
+    if (!isFinite(settleMs) || settleMs < 0) settleMs = cfg.settleMs;
+    link.walking = true;
+    state.walkBurstsTotal += 1;
+    log(tagOf(link) + "marche avant 0x01 (" + (burstMs / 1000).toFixed(2) +
+        " s) — sol dégagé, prêt à rattraper", "stunt");
+
+    return sendFrame(link, "forward", null, opts.label || "MARCHE AVANT 0x01").then(function () {
+      if (opts.onStart) { try { opts.onStart(now()); } catch (e) {} }
+      return sleepCancellable(burstMs);
+    }).then(function () {
+      // Red STOP / disconnect / failed write already sent (or refused) 0x0C;
+      // send nothing further on a blocked or reconnect-required link.
+      if (state.abort || state.blocked || link.aborted || link.needsReconnect ||
+          !isLinkUp(link)) return false;
+      return sendFrame(link, "stop", null, "FIN DE MARCHE 0x0C").then(function () {
+        log(tagOf(link) + "impulsion terminée (0x0C), stabilisation " + settleMs + " ms", "ok");
+        return true;
+      });
+    }).then(function (stopped) {
+      if (!stopped) return false;
+      if (settleMs > 0) return sleepCancellable(settleMs).then(function () { return true; });
+      return true;
+    }).then(function (res) {
+      link.walking = false;
+      return res;
+    }, function (err) {
+      link.walking = false;
+      throw err;
+    });
+  }
+
+  function runForwardBurst(link, opts) {
+    return chainOn(link, "taskChain", function () {
+      return runForwardBurstLocked(link, opts);
+    });
+  }
+
+  // A forward-run controller: repeated short 0x01 bursts while `running`,
+  // stoppable at any moment (current burst always ends cleanly with 0x0C).
+  // `freeze()` is called at T_soleil: no further burst starts, and its promise
+  // resolves only after the in-flight burst's 0x0C + settle (caught player
+  // finishes its move before A points).
+  function startForwardRunner(link, opts) {
+    opts = opts || {};
+    var cfg = walkCfg();
+    var ctrl = {
+      link: link,
+      running: false,
+      frozen: false,
+      bursts: 0,
+      cleanBursts: 0,
+      inFlight: false,
+      maxBursts: Math.max(1, Number(opts.maxBursts) || cfg.maxBurstsPerRound),
+      onCleanBurst: opts.onCleanBurst || null,
+      promise: Promise.resolve()
+    };
+    function loop() {
+      if (!ctrl.running || ctrl.frozen || state.abort || state.softStop ||
+          !isLinkUp(link) || link.needsReconnect) {
+        ctrl.running = false;
+        return Promise.resolve();
+      }
+      if (ctrl.bursts >= ctrl.maxBursts ||
+          state.walkBurstsTotal >= cfg.maxBurstsPerGame) {
+        ctrl.running = false;
+        log(tagOf(link) + "limite de sécurité atteinte (" +
+            (state.walkBurstsTotal >= cfg.maxBurstsPerGame ? "impulsions totales" : "impulsions par manche") +
+            ") — aucune nouvelle impulsion", "warn");
+        return Promise.resolve();
+      }
+      ctrl.bursts += 1;
+      ctrl.inFlight = true;
+      return runForwardBurst(link, { label: opts.label || "COURSE AVANT 0x01" }).then(function (ok) {
+        ctrl.inFlight = false;
+        if (!ok) { ctrl.running = false; return; }
+        if (ctrl.running && !ctrl.frozen && !state.softStop) {
+          ctrl.cleanBursts += 1;
+          if (ctrl.onCleanBurst) ctrl.onCleanBurst(ctrl.cleanBursts);
+        }
+        return loop();
+      }, function (err) {
+        ctrl.inFlight = false;
+        ctrl.running = false;
+        if (isAbortLike(err)) return;
+        throw err;
+      });
+    }
+    ctrl.start = function () {
+      if (ctrl.running || ctrl.frozen) return ctrl.promise;
+      ctrl.running = true;
+      ctrl.promise = loop();
+      return ctrl.promise;
+    };
+    ctrl.stop = function () { ctrl.running = false; };
+    ctrl.freeze = function () {
+      ctrl.running = false;
+      ctrl.frozen = true;
+      return ctrl.promise;
+    };
+    return ctrl;
+  }
+
+  function updateChildRunButton() {
+    var btn = $("btnChildRunStop");
+    if (!btn) return;
+    var active = state.childRunWanted;
+    btn.textContent = active ? "■ STOP B (avant « Soleil ! »)" : "▶ COURIR (B)";
+    btn.className = active ? "danger verdictBtn" : "ok verdictBtn";
+    var txt = $("runStateText");
+    if (txt) {
+      txt.textContent = active
+        ? "Robot B avance pendant le chant : appuyez sur STOP B avant que le Soleil ne crie « Soleil ! »."
+        : "Appuyez sur « COURIR » avant ou pendant « Un, deux, trois » pour faire avancer Robot B, puis sur « STOP B » avant « Soleil ! ».";
+    }
+  }
+
+  function toggleChildRun() {
+    if (currentMode() !== "child_run" || !isLinkUp(state.links.B) ||
+        state.abort || state.blocked || state.softStop || state.links.B.needsReconnect) {
+      log("bouton RUN/STOP actif uniquement en mode « Soleil auto + B au RUN/STOP » avec Robot B connecté", "warn");
+      return false;
+    }
+    var ctrl = state.childRunCtrl;
+    if (state.gameRunning && (!ctrl || ctrl.frozen)) {
+      log("course de B indisponible (manche terminée)", "warn");
+      return false;
+    }
+    state.childRunWanted = !state.childRunWanted;
+    if (state.childRunWanted) {
+      if (ctrl && state.childRunOpen) ctrl.start();
+      log(state.gameRunning
+        ? "enfant : RUN — Robot B avance vers le Soleil (0x01)"
+        : "enfant : RUN pré-armé pour la prochaine manche", "info");
+    } else {
+      if (ctrl) ctrl.stop();
+      log(state.gameRunning
+        ? "enfant : STOP B — fin de l'impulsion en cours (0x0C)"
+        : "enfant : RUN désarmé", "info");
+    }
+    updateChildRunButton();
+    return true;
   }
 
   // ------------------------------------------------------- phone audio engine
@@ -1458,42 +1644,65 @@
 
   var MODE_DESCRIPTIONS = {
     show: "Spectacle autonome à deux robots : le Soleil (A, voix Denise) chante la tête tournée puis crie « Soleil ! » en pointant. Le Robot B (voix Henri) avance virtuellement (barre 0→100 %, les deux robots restent sur place jambes neutres) grâce à des gestes muets. Si B termine son geste avant « Soleil ! », il gagne de l'avance ; s'il est surpris en plein geste, il est renvoyé à la ligne (ou recule de 20 % selon la règle).",
+    auto_run: "Course auto contre la montre : les deux robots jouent seuls et Robot B AVANCE VRAIMENT vers le Soleil par impulsions de marche avant (0x01 / 0x0C) pendant que A chante la tête tournée puis pointe en criant « Soleil ! ». Si B termine ses impulsions avant la pointe, il gagne du terrain ; s'il est encore en train de marcher à « Soleil ! », il est attrapé (retour à la ligne ou recul de 20 %). B gagne en touchant A avant la fin du chronomètre et des manches, sinon le Soleil gagne. Sol dégagé obligatoire.",
+    child_run: "Soleil automatique + Robot B commandé par l'enfant : A chante la tête tournée, le téléphone crie « Soleil ! » en même temps que la pointe, et l'enfant fait avancer B pour de vrai avec le bouton « ▶ COURIR (B) » / « ■ STOP B » (marche avant 0x01, arrêt 0x0C). Relâchez ou appuyez sur STOP avant « Soleil ! » : si B marche encore à la pointe, il est attrapé. B gagne en atteignant A avant la fin du chronomètre et des manches. Sol dégagé obligatoire.",
     child_solo: "Un enfant joue contre le Soleil (A) : avancez physiquement quand A chante, et figez-vous dès que A pointe en criant « Soleil ! ». À chaque manche, indiquez sur le téléphone « Attrapé » ou « Immobile » (ou laissez le verdict automatique). Robot B n'est pas obligatoire : s'il est connecté, il encourage l'enfant avec des gestes silencieux pendant que A parle, et le félicite en Henri à la victoire.",
     child_race: "Course à deux vers le Soleil : l'enfant avance physiquement pendant que Robot B avance sur sa barre virtuelle (gestes silencieux). Les deux barres montent vers 100 % vers A. Le Soleil (A) juge les deux. En cas d'égalité parfaite sur la ligne d'arrivée, l'enfant gagne. Nécessite A et B.",
-    manual: "Télécommande libre et mode arbitre humain. « Lancer » fait simplement annoncer les règles par A puis laisse la main à la télécommande ci-dessous (qui fonctionne de toute façon dès que A est connecté) : chant avec « Soleil ! » robot, chant seul en laissant la tête tournée (l'humain crie « Soleil ! » quand il veut puis clique sur Pointer), pointe muette ou sonore, tête gauche/droite, gestes silencieux au choix sur A ou B, et voix."
+    manual: "Télécommande libre et mode arbitre humain. « Lancer » fait simplement annoncer les règles par A puis laisse la main à la télécommande ci-dessous (qui fonctionne de toute façon dès que A est connecté) : chant avec « Soleil ! » robot, chant seul en laissant la tête tournée (l'humain crie « Soleil ! » quand il veut puis clique sur Pointer), pointe muette ou sonore, tête gauche/droite, gestes silencieux au choix sur A ou B, voix, et marche avant réelle (0x01) sur A ou B."
   };
+
+  function isRunMode(mode) {
+    return mode === "auto_run" || mode === "child_run";
+  }
 
   function renderMode() {
     var mode = $("modeSelect").value || "show";
     $("modeDesc").textContent = MODE_DESCRIPTIONS[mode] || "";
-    $("autoOptions").hidden = mode === "manual";
+    $("autoOptions").hidden = mode === "manual" || isRunMode(mode);
+    $("runOptions").hidden = !isRunMode(mode);
+    $("runSafetyWarn").hidden = !isRunMode(mode);
+    $("autoVerdictRow").hidden = isRunMode(mode);
+    $("runControlRow").hidden = !(mode === "child_run");
+    updateChildRunButton();
     if (!state.gameRunning) {
       state.activeMode = mode;
       updateBarsUI();
     }
   }
 
+  function fmtCountdown(msLeft) {
+    var s = Math.max(0, Math.ceil(msLeft / 1000));
+    var mm = Math.floor(s / 60);
+    var ss = s % 60;
+    return pad2(mm) + ":" + pad2(ss);
+  }
+
   function updateBarsUI() {
     var mode = currentMode();
     var showChild = mode === "child_solo" || mode === "child_race";
-    var showB = mode === "show" || mode === "child_race";
+    var showB = mode === "show" || mode === "child_race" || isRunMode(mode);
     $("barChildRow").hidden = !showChild;
     $("barBRow").hidden = !showB;
     $("barChildFill").style.width = (Math.max(0, Math.min(1, state.pos.child)) * 100).toFixed(1) + "%";
     $("barChildText").textContent = Math.round(state.pos.child * 100) + " %";
     $("barBFill").style.width = (Math.max(0, Math.min(1, state.pos.B)) * 100).toFixed(1) + "%";
     $("barBText").textContent = Math.round(state.pos.B * 100) + " %";
-    $("barBLabel").textContent = mode === "child_race"
-      ? "Robot B (progression du robot vers le Soleil)"
-      : "Robot B (progression virtuelle vers le Soleil)";
+    $("barBLabel").textContent = isRunMode(mode)
+      ? "Robot B (distance réelle parcourue vers le Soleil)"
+      : mode === "child_race"
+        ? "Robot B (progression du robot vers le Soleil)"
+        : "Robot B (progression virtuelle vers le Soleil)";
     $("progressPanel").hidden = false;
     if (mode === "manual" && !state.gameRunning) {
       $("roundInfo").textContent = "Télécommande libre";
       $("scoreInfo").textContent = "";
     } else {
-      $("roundInfo").textContent = state.round > 0
+      var clock = isRunMode(mode) && state.runDeadlineMs
+        ? " · " + fmtCountdown(state.runDeadlineMs - now()) + " restantes"
+        : "";
+      $("roundInfo").textContent = (state.round > 0
         ? ("Manche " + state.round + (state.maxRounds ? " / " + state.maxRounds : ""))
-        : "Manche 0";
+        : "Manche 0") + clock;
       $("scoreInfo").textContent = showChild && showB
         ? ("Enfant " + Math.round(state.pos.child * 100) + " % · B " + Math.round(state.pos.B * 100) + " %")
         : showChild
@@ -1568,9 +1777,13 @@
       "mBtnChantSoleil", "mBtnSilentCycle", "mBtnChantOnly", "mBtnPointSilent",
       "mBtnPointSound", "mBtnNeutral", "mBtnAwayLeft", "mBtnAwayRight",
       "mBtnScanLeft", "mBtnScanRight", "mBtnTiltL", "mBtnTiltR", "mBtnCross",
-      "mBtnHello", "mBtnFire", "mBtnCelebrateSilent"
+      "mBtnHello", "mBtnFire", "mBtnCelebrateSilent",
+      "mBtnRunForwardA", "mBtnRunForwardB", "mBtnRunStop"
     ];
     motionIds.forEach(function (id) { $(id).disabled = busy; });
+    $("btnChildRunStop").disabled = !(currentMode() === "child_run" &&
+      isLinkUp(state.links.B) && !state.softStop && !state.blocked &&
+      !state.links.B.needsReconnect);
     $("mBtnSaySoleil").disabled = state.gameRunning || state.links.A.speechPending > 0;
     $("mBtnSayMover").disabled = state.gameRunning || state.links.B.speechPending > 0;
     $("btnStartGame").disabled = busy;
@@ -1675,6 +1888,7 @@
     link.server = null;
     link.device = null;
     link.action = null;
+    link.walking = false;
     link.speaking = false;
     link.dirCollect = null;
     link.folderCache = {};
@@ -1690,7 +1904,7 @@
 
   function onLinkDisconnected(link, device) {
     if (link.device !== device) return;   // stale event from an earlier device
-    var wasBusy = !!(link.action && !link.action.done) || link.speaking ||
+    var wasBusy = !!(link.action && !link.action.done) || link.walking || link.speaking ||
                   state.gameRunning || state.manualBusy;
     log(tagOf(link) + "liaison Bluetooth interrompue par l'appareil", "warn");
     cleanupLink(link);
@@ -1796,9 +2010,17 @@
   function disconnect() {
     state.runId += 1;
     state.manualSeq += 1;
+    if (state.runClockTimer) {
+      clearInterval(state.runClockTimer);
+      state.runClockTimer = null;
+    }
+    state.childRunWanted = false;
+    state.childRunOpen = false;
+    state.childRunCtrl = null;
+    state.runDeadlineMs = null;
     var stops = [];
     [state.links.A, state.links.B].forEach(function (l) {
-      if (isLinkUp(l) && (l.action || l.speaking || state.gameRunning)) {
+      if (isLinkUp(l) && (l.action || l.walking || l.speaking || state.gameRunning)) {
         stops.push(sendFrame(l, "stop", null, "stop avant déconnexion").then(function () {}, function () {}));
       }
     });
@@ -1830,7 +2052,7 @@
   // ---------------------------------------------------------- pre-game gates
   function ensureLinksForMode(mode) {
     var needA = true;
-    var needB = mode === "show" || mode === "child_race";
+    var needB = mode === "show" || mode === "child_race" || isRunMode(mode);
     if (isRehearse()) {
       var jobs = [];
       if (needA && !isLinkUp(state.links.A)) jobs.push(attachSimulated(state.links.A));
@@ -1839,7 +2061,7 @@
     }
     var missing = [];
     if (needA && !isLinkUp(state.links.A)) missing.push("le Soleil (A)");
-    if (needB && !isLinkUp(state.links.B)) missing.push("Robot B");
+    if (needB && !isLinkUp(state.links.B)) missing.push("Robot B (coureur)");
     if (missing.length) {
       var msg = "Ce scénario demande " + missing.join(" et ") +
         ". Connectez-le(s) d'abord (ou cochez « Répétition sans robot »).";
@@ -2002,6 +2224,15 @@
             attempt = startMoverAttempt(state.links.B, chantSec,
                                         $("difficulty").value || "normal", tSoundStart);
           }
+          if (opts.runnerB && isLinkUp(state.links.B) && !state.softStop && !state.abort) {
+            if (opts.childRun) {
+              state.childRunOpen = true;
+              updateChildRunButton();
+              if (state.childRunWanted) opts.runnerB.start();
+            } else {
+              opts.runnerB.start();
+            }
+          }
         }
       });
 
@@ -2009,6 +2240,12 @@
         linkA.speaking = false;
         if (state.softStop || state.abort) {
           if (attempt) { attempt.cancelled = true; attempt.roundOver = true; }
+          if (opts.runnerB) opts.runnerB.freeze();
+          if (opts.childRun) {
+            state.childRunWanted = false;
+            state.childRunOpen = false;
+            updateChildRunButton();
+          }
           return { softStopped: true, attempt: attempt, chantId: chantId, chantSec: chantSec };
         }
 
@@ -2036,27 +2273,58 @@
           setStageState("pointe !", "bad");
           setStageSub("plus personne ne bouge !");
 
-          return runPointLocked(linkA, pointSide, { silentPoint: !!opts.silentPoint }).then(function (pointOut) {
-            var usedPointPath = pointOut.pointPath;
-            // Post-reveal log only (point has already snapped): safe to log window.
-            log("fenêtre aveugle de la manche = " +
-                ((chantSec + Number(DATA.timing.chantTailPadS) + extraPause)).toFixed(2) +
-                " s après le chant (" + chantSec.toFixed(2) + " s) ; pointe " + usedPointPath, "info");
-            return {
-              point: pointOut.point,
-              attempt: attempt,
-              chantId: chantId,
-              chantSec: chantSec,
-              pointPath: usedPointPath,
-              awaySide: awaySide,
-              pointSide: pointSide,
-              tSoleil: tSoleil
+          var runner = opts.runnerB || null;
+          var runnerInfo = null;
+          if (runner) {
+            runnerInfo = {
+              inFlight: !!runner.inFlight,
+              cleanBursts: runner.cleanBursts,
+              bursts: runner.bursts,
+              caught: !!runner.inFlight
             };
+            if (opts.childRun) {
+              state.childRunWanted = false;
+              state.childRunOpen = false;
+              updateChildRunButton();
+            }
+            if (runnerInfo.caught) {
+              log(tagOf(runner.link) + "attrapé en pleine marche à « Soleil ! » : fin de l'impulsion (0x0C) avant la pointe", "warn");
+            }
+          }
+          // A caught runner finishes its current burst + 0x0C + settle before
+          // A points: never interrupt a moving robot mid-stride.
+          var settleP = runner ? runner.freeze() : Promise.resolve();
+          return settleP.then(function () {
+            if (state.softStop || state.abort) return { softStopped: true };
+            return runPointLocked(linkA, pointSide, { silentPoint: !!opts.silentPoint }).then(function (pointOut) {
+              var usedPointPath = pointOut.pointPath;
+              // Post-reveal log only (point has already snapped): safe to log window.
+              log("fenêtre aveugle de la manche = " +
+                  ((chantSec + Number(DATA.timing.chantTailPadS) + extraPause)).toFixed(2) +
+                  " s après le chant (" + chantSec.toFixed(2) + " s) ; pointe " + usedPointPath, "info");
+              return {
+                point: pointOut.point,
+                attempt: attempt,
+                runner: runnerInfo,
+                chantId: chantId,
+                chantSec: chantSec,
+                pointPath: usedPointPath,
+                awaySide: awaySide,
+                pointSide: pointSide,
+                tSoleil: tSoleil
+              };
+            });
           });
         });
       }, function (err) {
         linkA.speaking = false;
         if (attempt) { attempt.cancelled = true; attempt.roundOver = true; }
+        if (opts.runnerB) opts.runnerB.freeze();
+        if (opts.childRun) {
+          state.childRunWanted = false;
+          state.childRunOpen = false;
+          updateChildRunButton();
+        }
         throw err;
       });
     });
@@ -2382,6 +2650,91 @@
     });
   }
 
+  // Shared round resolution for the two real-locomotion race modes.
+  function finishRunRound(gameSeq, roundNum, res, label) {
+    gameCheck(gameSeq);
+    var cfg = walkCfg();
+    var rn = res.runner || { inFlight: false, cleanBursts: 0, bursts: 0, caught: false };
+    var oc = rn.caught ? "caught" : (rn.cleanBursts > 0 ? "clean" : "no-move");
+    var strict = $("chkStrictReset").checked;
+    var nextB = state.pos.B;
+    if (oc === "caught") {
+      nextB = strict ? 0 : Math.max(0, state.pos.B - Number(DATA.timing.nonStrictPenalty));
+      setCaption("Attrapé en pleine course !", "bad");
+    } else if (oc === "clean") {
+      nextB = Math.min(1, state.pos.B + rn.cleanBursts * cfg.gainPerBurst);
+      setCaption("B a avancé de " + rn.cleanBursts + " impulsion(s) !", "action");
+    } else {
+      setCaption("B est resté sur la ligne", "done");
+    }
+    state.pos.B = nextB;
+    updateBarsUI();
+    log("manche " + label + " " + roundNum + " : B " + oc + " (" + rn.cleanBursts +
+        " impulsions propres) → " + (nextB * 100).toFixed(0) + " %", "info");
+    if (nextB >= 1 - 1e-9) return { winner: "B" };
+    if (state.runDeadlineMs && now() >= state.runDeadlineMs) {
+      log("chronomètre écoulé : le Soleil tient la ligne", "info");
+      return { winner: "soleil", timeUp: true };
+    }
+    var lineId = oc === "caught" ? String(pick(DATA.pools.caught))
+      : oc === "clean" ? (nextB >= 0.55 ? String(pick(DATA.pools.tension)) : "2015")
+      : String(pick(STATUE_CLIPS));
+    var fxP = playFxSerialized(oc === "caught" ? "whistle" : oc === "clean" ? "chime" : null);
+    void fxP;
+    return sayIfEnabled(state.links.A, lineId).then(function () {
+      gameCheck(gameSeq);
+      return { winner: null };
+    });
+  }
+
+  // Both robots autonomous: B really runs forward (0x01 bursts) while A is the
+  // Soleil. Race against the countdown and the round limit.
+  function runAutoRaceRound(gameSeq, roundNum) {
+    var runner = startForwardRunner(state.links.B, {
+      maxBursts: walkCfg().maxBurstsPerRound,
+      label: "COURSE AUTO 0x01"
+    });
+    setCaption("Un… deux… trois…", "action");
+    return chantSequence({ runnerB: runner, silentPoint: false }).then(function (res) {
+      if (res.softStopped) throw softStopSignal();
+      return finishRunRound(gameSeq, roundNum, res, "course auto");
+    });
+  }
+
+  // A plays the Soleil autonomously; the child toggles B's real forward run
+  // with btnChildRunStop; the phone plays « Soleil ! » synchronized with A's point.
+  function runChildRunRound(gameSeq, roundNum) {
+    state.childRunCtrl = startForwardRunner(state.links.B, {
+      maxBursts: walkCfg().maxBurstsPerRound,
+      label: "COURSE ENFANT 0x01"
+    });
+    setCaption("Un… deux… trois… (appuyez sur COURIR)", "action");
+    return chantSequence({ runnerB: state.childRunCtrl, childRun: true, silentPoint: false }).then(function (res) {
+      if (res.softStopped) throw softStopSignal();
+      return finishRunRound(gameSeq, roundNum, res, "course enfant");
+    });
+  }
+
+  // After all speech/fanfare has ended, both robots visibly run forward once
+  // together for the final parade (clear floor, 0x01 -> 0x0C -> settle).
+  function victoryRunParade(gameSeq) {
+    if (!isRunMode(state.activeMode) || !isLinkUp(state.links.B)) return Promise.resolve();
+    gameCheck(gameSeq);
+    setCaption("Défilé final : A et B avancent !", "done");
+    setStageSub("sol dégagé — marche avant 0x01 puis 0x0C");
+    log("défilé final : A et B avancent ensemble d'une impulsion (0x01 → 0x0C)", "stunt");
+    return withAudio(function () {
+      return Promise.all([state.links.A, state.links.B].map(function (l) {
+        return chainOn(l, "taskChain", function () {
+          return runForwardBurstLocked(l, { label: "DÉFILÉ FINAL 0x01" });
+        });
+      }));
+    }).then(function () {
+      gameCheck(gameSeq);
+      return doAction(state.links.A, DATA.scripts["soleil neutral"], {});
+    });
+  }
+
   function winSequence(winner, gameSeq) {
     gameCheck(gameSeq);
     var a = state.links.A, b = state.links.B;
@@ -2447,6 +2800,8 @@
           }));
         });
       });
+    }).then(function () {
+      return victoryRunParade(gameSeq);
     });
   }
 
@@ -2507,12 +2862,28 @@
         state.maxRounds = maxRounds;
         state.pos = { child: 0, B: 0 };
         state.lastResult = null;
+        state.walkBurstsTotal = 0;
+        if (mode !== "child_run") state.childRunWanted = false;
+        state.childRunOpen = false;
+        state.childRunCtrl = null;
+        state.runDeadlineMs = isRunMode(mode)
+          ? now() + Math.max(10, Number($("runTimeSelect").value) || 120) * 1000
+          : null;
+        if (state.runClockTimer) clearInterval(state.runClockTimer);
+        if (isRunMode(mode)) {
+          state.runClockTimer = setInterval(updateBarsUI, 250);
+          log("mode " + mode + " : marche avant réelle activée — " +
+              (state.runDeadlineMs ? Math.round((state.runDeadlineMs - now()) / 1000) + " s" : "sans limite") +
+              ", sol dégagé et prêt à rattraper", "warn");
+        }
         renderAll();
         acquireWake();
 
         setCaption("Préparez-vous !", "action");
         setStageState("départ", "ok");
-        setStageSub("sol dégagé, prêt à rattraper, écran au premier plan");
+        setStageSub(isRunMode(mode)
+          ? "ATTENTION : les robots avancent pour de vrai — sol dégagé, prêt à rattraper"
+          : "sol dégagé, prêt à rattraper, écran au premier plan");
 
         var runP = (async function () {
           var winner = null;
@@ -2520,7 +2891,7 @@
             if ($("chkSpokenVerdicts").checked) {
               await speak(state.links.A, "2003", {});
               gameCheck(mySeq);
-              if ((mode === "show" || mode === "child_race") && isLinkUp(state.links.B)) {
+              if ((mode === "show" || mode === "child_race" || isRunMode(mode)) && isLinkUp(state.links.B)) {
                 await speak(state.links.B, "2112", {});
                 gameCheck(mySeq);
               }
@@ -2528,6 +2899,11 @@
 
             for (var r = 1; r <= maxRounds; r++) {
               gameCheck(mySeq);
+              if (state.runDeadlineMs && now() >= state.runDeadlineMs) {
+                log("chronomètre écoulé avant la manche " + r + " : le Soleil tient la ligne", "info");
+                winner = "soleil";
+                break;
+              }
               state.round = r;
               updateBarsUI();
               setStageTitle("Manche " + r + (reqRounds === 0 ? " (jusqu'à victoire)" : " / " + maxRounds));
@@ -2535,7 +2911,9 @@
               var out;
               if (mode === "show") out = await runShowRound(mySeq, r);
               else if (mode === "child_solo") out = await runChildSoloRound(mySeq, r);
-              else out = await runChildRaceRound(mySeq, r);
+              else if (mode === "child_race") out = await runChildRaceRound(mySeq, r);
+              else if (mode === "auto_run") out = await runAutoRaceRound(mySeq, r);
+              else out = await runChildRunRound(mySeq, r);
 
               gameCheck(mySeq);
               if (out && out.winner) { winner = out.winner; break; }
@@ -2544,7 +2922,7 @@
               // overlapping another voice: speak() serializes via audioChain).
               await sleepCancellable(0.35 * 1000);
               gameCheck(mySeq);
-              if ((mode === "show" || mode === "child_race") && isLinkUp(state.links.B) &&
+              if ((mode === "show" || mode === "child_race" || isRunMode(mode)) && isLinkUp(state.links.B) &&
                   $("chkSpokenVerdicts").checked && r < maxRounds && state.rng() < 0.22) {
                 await speak(state.links.B, String(pick(DATA.pools.moverTaunt)), {});
               }
@@ -2585,6 +2963,13 @@
             state.lastResult = { error: describe(err) };
             return false;
           } finally {
+            if (state.runClockTimer) {
+              clearInterval(state.runClockTimer);
+              state.runClockTimer = null;
+            }
+            state.childRunWanted = false;
+            state.childRunOpen = false;
+            if (state.childRunCtrl) state.childRunCtrl.stop();
             if (state.gameSeq === mySeq) {
               state.gameRunning = false;
               resolveVerdict(null);
@@ -2608,6 +2993,10 @@
       return false;
     }
     state.softStop = true;
+    state.childRunWanted = false;
+    state.childRunOpen = false;
+    if (state.childRunCtrl) state.childRunCtrl.stop();
+    updateChildRunButton();
     resolveVerdict(null);
     setStageState("fin douce…", "warn");
     setStageSub("la parole ou le mouvement en cours se termine, puis arrêt");
@@ -2620,6 +3009,10 @@
     state.abort = true;
     state.blocked = true;
     state.softStop = true;
+    state.childRunWanted = false;
+    state.childRunOpen = false;
+    if (state.childRunCtrl) state.childRunCtrl.stop();
+    updateChildRunButton();
     state.runId += 1;
     resolveVerdict(null);
     stopPhoneAudioNow();
@@ -3024,6 +3417,41 @@
         return false;
       });
     },
+    runForwardA: function () {
+      return runManual("marche avant A", function () {
+        return runForwardBurst(state.links.A, { label: "MARCHE AVANT A 0x01" });
+      });
+    },
+    runForwardB: function () {
+      return runManual("marche avant B", function () {
+        if (!isLinkUp(state.links.B)) {
+          log("connectez Robot B pour le faire avancer", "warn");
+          return false;
+        }
+        return runForwardBurst(state.links.B, { label: "MARCHE AVANT B 0x01" });
+      });
+    },
+    runStop: function () {
+      if (state.abort || state.blocked || state.needsReconnect) {
+        log("mouvements bloqués : réarmez ou reconnectez d'abord", "warn");
+        return Promise.resolve(false);
+      }
+      var links = [state.links.A, state.links.B].filter(isLinkUp);
+      var walking = links.filter(function (l) { return l.walking; });
+      var targets = walking.length ? walking : links;
+      if (!targets.length) {
+        log("aucun robot connecté pour la commande d'arrêt de marche", "info");
+        return Promise.resolve(false);
+      }
+      log("arrêt de marche manuel (0x0C) sur " + targets.map(function (l) { return l.tag; }).join(", "), "info");
+      return Promise.all(targets.map(function (l) {
+        return chainOn(l, "taskChain", function () {
+          return sendFrame(l, "stop", null, "ARRÊT MARCHE 0x0C").then(function () {}, function (err) {
+            log(tagOf(l) + "arrêt de marche impossible : " + describe(err), "bad");
+          });
+        });
+      })).then(function () { return true; });
+    },
     phoneFxTest: function () {
       if (state.phoneFxPending) return Promise.resolve(false);
       unlockPhoneAudio();
@@ -3085,19 +3513,23 @@
       "preflightCard", "btnState", "btnPreflight", "preflightResult",
       "selfTestCard", "btnAudioTestSoleil", "btnAudioTestMover", "btnPointSoundTest",
       "calSound", "btnCalibrate", "btnCalReset", "calTable",
-      "gameCard", "modeSelect", "modeDesc", "autoOptions", "difficulty", "roundsSelect",
+      "gameCard", "modeSelect", "modeDesc", "autoOptions", "runOptions",
+      "runSafetyWarn", "autoVerdictRow", "runTimeSelect",
+      "difficulty", "roundsSelect",
       "chkStrictReset", "chkSpokenVerdicts", "chkAutoVerdict",
       "btnStartGame", "btnSoftStop", "btnStop", "btnReady",
       "stage", "stageTitle", "stageState", "caption", "captionSub",
       "progressPanel", "roundInfo", "scoreInfo",
       "barChildRow", "barChildText", "barChildFill",
       "barBRow", "barBLabel", "barBText", "barBFill",
+      "runControlRow", "runStateText", "btnChildRunStop",
       "verdictRow", "btnVerdictCaught", "btnVerdictClean", "verdictHint",
       "manualCard", "manualTarget",
       "mBtnChantSoleil", "mBtnSilentCycle", "mBtnChantOnly", "mBtnPointSilent",
       "mBtnPointSound", "mBtnNeutral", "mBtnAwayLeft", "mBtnAwayRight",
       "mBtnScanLeft", "mBtnScanRight",
       "mBtnTiltL", "mBtnTiltR", "mBtnCross", "mBtnHello", "mBtnFire", "mBtnCelebrateSilent",
+      "mBtnRunForwardA", "mBtnRunForwardB", "mBtnRunStop",
       "mBtnSaySoleil", "mBtnSayMover", "mBtnPhoneSoleil", "mBtnWhistle",
       "phoneSoundCard", "phoneSoundMode", "syncOffsetMs", "syncOffsetVal",
       "pointSyncOffsetMs", "pointSyncOffsetVal", "phoneVolume", "phoneVolumeVal",
@@ -3160,6 +3592,8 @@
     onChange("calSound", renderCalTable);
 
     onChange("modeSelect", renderAll);
+    onChange("runTimeSelect", updateBarsUI);
+    onClick("btnChildRunStop", toggleChildRun);
     onClick("btnStartGame", startGame);
     onClick("btnSoftStop", softStop);
     onClick("btnStop", stop);
@@ -3187,6 +3621,9 @@
     onClick("mBtnCelebrateSilent", MANUAL.celebrateSilent);
     onClick("mBtnSaySoleil", MANUAL.saySoleil);
     onClick("mBtnSayMover", MANUAL.sayMover);
+    onClick("mBtnRunForwardA", MANUAL.runForwardA);
+    onClick("mBtnRunForwardB", MANUAL.runForwardB);
+    onClick("mBtnRunStop", MANUAL.runStop);
     onClick("mBtnPhoneSoleil", MANUAL.phoneSoleil);
     onClick("mBtnWhistle", MANUAL.whistle);
 
@@ -3285,6 +3722,10 @@
     effectiveTimeoutS: effectiveTimeoutS,
     getLogText: getLogText,
     voiceMode: voiceMode,
+    walkCfg: walkCfg,
+    runForwardBurst: runForwardBurst,
+    startForwardRunner: startForwardRunner,
+    toggleChildRun: toggleChildRun,
     playFxSerialized: playFxSerialized,
     runPhoneFx: runPhoneFx,
     playPhoneClipNow: playPhoneClipNow,
@@ -3308,7 +3749,10 @@
       syncOffsetMs: syncOffsetMs,
       setRng: function (fn) { state.rng = typeof fn === "function" ? fn : Math.random; },
       chantSequence: chantSequence,
-      runManual: runManual
+      runManual: runManual,
+      runForwardBurstLocked: runForwardBurstLocked,
+      startForwardRunner: startForwardRunner,
+      walkCfg: walkCfg
     }
   };
 

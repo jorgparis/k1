@@ -280,9 +280,25 @@ def main() -> int:
     report.check("soleil.js never sends posture toggle (0x11 / quoted autoStand)",
                  not re.search(r"\b0x11\b", soleil_js)
                  and not re.search(r'["\']autoStand["\']', soleil_js))
-    report.check("allowlist has only {0x0c,0x0f,0x17,0x19,0xe2}",
-                 re.search(r"ALLOWED_TX\s*=\s*\{\s*23:\s*true,\s*25:\s*true,\s*12:\s*true,\s*15:\s*true,\s*226:\s*true\s*\}",
+    report.check("allowlist has only {0x01,0x0c,0x0f,0x17,0x19,0xe2}",
+                 re.search(r"ALLOWED_TX\s*=\s*\{\s*1:\s*true,\s*23:\s*true,\s*25:\s*true,\s*12:\s*true,\s*15:\s*true,\s*226:\s*true\s*\}",
                            soleil_js) is not None)
+    report.check("six game modes including the two real-run modes",
+                 all(f'value="{m}"' in html for m in
+                     ("show", "auto_run", "child_run", "child_solo", "child_race", "manual"))
+                 and '6 modes' in html
+                 and 'id="runTimeSelect"' in html
+                 and 'id="btnChildRunStop"' in html
+                 and 'id="mBtnRunForwardA"' in html
+                 and 'id="mBtnRunForwardB"' in html
+                 and 'id="mBtnRunStop"' in html)
+    report.check("manifest timing has bounded forward-walk parameters",
+                 all(k in manifest["timing"] for k in
+                     ("walkBurstMs", "walkSettleMs", "walkMaxBurstsPerRound",
+                      "walkGainPerBurst", "walkMaxBurstsPerGame"))
+                 and 0 < manifest["timing"]["walkBurstMs"] <= 10000
+                 and 0 < manifest["timing"]["walkSettleMs"] <= 5000
+                 and 0 < manifest["timing"]["walkMaxBurstsPerGame"] <= 100)
     report.check("phoneSoundMode defaults to synchronized robot + phone",
                  'value="sync" selected' in html
                  and "Synchronisé" in html)

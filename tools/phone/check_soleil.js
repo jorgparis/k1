@@ -612,7 +612,9 @@ function makePage(opts) {
   Object.assign(D.timing, {
     speakPadS: 0.03, chantTailPadS: 0.02,
     extraPauseMinS: 0.03, extraPauseMaxS: 0.06,
-    verdictAutoS: 0.12, timeoutFactor: 3, timeoutPadS: 0.2, minTimeoutS: 0.45
+    verdictAutoS: 0.12, timeoutFactor: 3, timeoutPadS: 0.2, minTimeoutS: 0.45,
+    walkBurstMs: 30, walkSettleMs: 12, walkMaxBurstsPerRound: 3,
+    walkGainPerBurst: 0.09, walkMaxBurstsPerGame: 24
   });
   Object.keys(D.clips).forEach(function (id) {
     var c = D.clips[id];
@@ -711,12 +713,13 @@ async function testCodecAndAllowlist() {
     ["0x19 02/2010", F2.hex(F2.encode(0x19, "02/2010")), "ffff091930322f3230313076"],
     ["0x19 11/092", F2.hex(F2.encode(0x19, "11/092")), "ffff081931312f3039324d"],
     ["0x0C stop", F2.hex(F2.encode(0x0c, [])), "ffff020c0e"],
+    ["0x01 forward", F2.hex(F2.encode("forward", null)), "ffff020103"],
     ["progress 50", F2.hex(F2.encode(23, [50])), "ffff0317324c"],
     ["0xFA OK", F2.hex(F2.encode(0xfa, "OK")), "ffff04fa4f4b98"]
   ];
   vectors.forEach(function (v) { check("codec " + v[0], v[1] === v[2], v[1] + " != " + v[2]); });
-  check("ALLOWED_TX is exactly {12,15,23,25,226}",
-    Object.keys(page.K1Soleil._test.ALLOWED_TX).map(Number).sort(function (a, b) { return a - b; }).join(",") === "12,15,23,25,226");
+  check("ALLOWED_TX is exactly {1,12,15,23,25,226}",
+    Object.keys(page.K1Soleil._test.ALLOWED_TX).map(Number).sort(function (a, b) { return a - b; }).join(",") === "1,12,15,23,25,226");
   check("frames.js autoStand code exists but is unused by soleil.js",
     F2.CODES.autoStand === 17 && !/0x11/i.test(blocks[2]) && !/["']autoStand["']/.test(blocks[2]));
 
@@ -725,7 +728,9 @@ async function testCodecAndAllowlist() {
   var refused = 0;
   try { await page.K1Soleil.sendFrame(page.K1Soleil.linkA, "autoStand", true); } catch (e) { refused++; }
   try { await page.K1Soleil.sendFrame(page.K1Soleil.linkA, 17, true); } catch (e) { refused++; }
-  check("posture toggle frame refused before GATT", refused === 2 && allTx(page).length === before);
+  try { await page.K1Soleil.sendFrame(page.K1Soleil.linkA, "backward", null); } catch (e) { refused++; }
+  check("posture toggle & non-forward locomotion refused before GATT",
+    refused === 3 && allTx(page).length === before);
 }
 
 async function testRadioAndSafety() {
@@ -1407,6 +1412,174 @@ async function testModesAndFallbacks() {
   soundInvariants(reh, "rehearsal sync keeps all sounds non-overlapping");
 }
 
+async function testLocomotionAndRunModes() {
+  console.log("\n-- real forward locomotion (0x01 / 0x0C) & timed / child run modes --");
+
+  // Manual single burst: 0x01 then 0x0C, no 0x0F or 0x17/0x19 mid-walk.
+  var man = makePage({
+    deviceSpecs: [{ id: "A", name: "K1-ALPHA" }, { id: "B", name: "K1-BETA" }],
+    chooser: ["A", "B"]
+  });
+  await man.els.btnConnectBoth.click();
+  await man.els.mBtnRunForwardA.click();
+  var fwdA = txOfType(man, 1, "A");
+  var stopA = txOfType(man, 12, "A");
+  var midWalk = allTx(man).filter(function (e) {
+    return e.device === "A" && e.t >= fwdA[0].t && e.t <= stopA[0].t;
+  });
+  check("manual forward burst sends 0x01 then 0x0C with nothing in between",
+    fwdA.length === 1 && fwdA[0].hex === "ffff020103" && stopA.length === 1 &&
+    midWalk.length === 2 && midWalk[0].type === 1 && midWalk[1].type === 12,
+    "txA=" + JSON.stringify(allTx(man).filter(function (e) { return e.device === "A"; })
+      .map(function (e) { return e.type + "@" + (e.t - fwdA[0].t); })));
+
+  // Autonomous race against time/rounds: B physically runs, both robots parade at the end.
+  var auto = makePage({
+    deviceSpecs: [
+      { id: "A", name: "K1-ALPHA", clockMs: 80 },
+      { id: "B", name: "K1-BETA", clockMs: 80 }
+    ], chooser: ["A", "B"]
+  });
+  await auto.els.btnConnectBoth.click();
+  auto.els.modeSelect.value = "auto_run";
+  auto.els.roundsSelect.value = "8";
+  auto.els.runTimeSelect.value = "120";
+  auto.els.chkSpokenVerdicts.checked = false;
+  await auto.els.btnStartGame.click();
+  var fwdB = txOfType(auto, 1, "B");
+  var fwdA2 = txOfType(auto, 1, "A");
+  check("auto_run: B really walks forward in 0x01 bursts and reaches the Soleil",
+    fwdB.length >= 4 && auto.K1Soleil.state.pos.B >= 1 &&
+    auto.K1Soleil.state.lastResult && auto.K1Soleil.state.lastResult.winner === "B" &&
+    txOfType(auto, 12, "B").length >= fwdB.length,
+    "pos=" + JSON.stringify(auto.K1Soleil.state.pos) +
+    " lastResult=" + JSON.stringify(auto.K1Soleil.state.lastResult) +
+    " burstsB=" + fwdB.length +
+    " log=" + auto.K1Soleil.getLogText().slice(-700));
+  check("auto_run victory parade makes both A and B advance (0x01)",
+    fwdA2.length >= 1 && fwdB.length >= 1,
+    "fwdA=" + fwdA2.length + " fwdB=" + fwdB.length);
+  check("auto_run never polls 0x0F while any robot walks",
+    txOfType(auto, 15, "A").concat(txOfType(auto, 15, "B")).every(function (q) {
+      return !fwdA2.concat(fwdB).some(function (w) {
+        return w.device === q.device && q.t > w.t && q.t < w.t + 43;
+      });
+    }));
+  soundInvariants(auto, "auto_run keeps all sounds non-overlapping");
+
+  // Expired countdown stops the race with the Soleil winning, zero walk frames.
+  var timed = makePage({
+    deviceSpecs: [
+      { id: "A", name: "K1-ALPHA", clockMs: 80 },
+      { id: "B", name: "K1-BETA", clockMs: 80 }
+    ], chooser: ["A", "B"]
+  });
+  await timed.els.btnConnectBoth.click();
+  timed.els.modeSelect.value = "auto_run";
+  timed.els.roundsSelect.value = "8";
+  timed.els.chkSpokenVerdicts.checked = false;
+  Object.defineProperty(timed.K1Soleil.state, "runDeadlineMs", {
+    configurable: true,
+    get: function () { return Date.now() - 1000; },
+    set: function () {}
+  });
+  await timed.els.btnStartGame.click();
+  check("auto_run countdown expiry gives the win to the Soleil without racing",
+    timed.K1Soleil.state.lastResult && timed.K1Soleil.state.lastResult.winner === "soleil" &&
+    timed.K1Soleil.state.pos.B === 0 && timed.K1Soleil.state.walkBurstsTotal === 2,
+    "lastResult=" + JSON.stringify(timed.K1Soleil.state.lastResult) +
+    " pos=" + JSON.stringify(timed.K1Soleil.state.pos) +
+    " bursts=" + timed.K1Soleil.state.walkBurstsTotal);
+
+  // Child-controlled RUN/STOP: A is the autonomous Soleil, phone plays « Soleil ! ».
+  var child = makePage({
+    deviceSpecs: [
+      { id: "A", name: "K1-ALPHA", clockMs: 80 },
+      { id: "B", name: "K1-BETA", clockMs: 80 }
+    ], chooser: ["A", "B"]
+  });
+  await child.els.btnConnectBoth.click();
+  child.els.modeSelect.value = "child_run";
+  child.els.roundsSelect.value = "1";
+  child.els.runTimeSelect.value = "120";
+  child.els.chkSpokenVerdicts.checked = false;
+  var childP = child.els.btnStartGame.click();
+  await waitFor(function () { return !child.els.btnChildRunStop.disabled; }, "child RUN button enabled");
+  await child.els.btnChildRunStop.click();     // arm RUN before the chant
+  await childP;
+  check("child_run: child RUN button makes B walk, phone plays chant + « Soleil ! »",
+    child.K1Soleil.state.pos.B > 0 && txOfType(child, 1, "B").length >= 1 &&
+    child.log.phonePlayLog.some(function (p) { return /^20(5[1-4])$/.test(p.id); }) &&
+    child.log.phonePlayLog.some(function (p) { return p.id === "92" || p.id === "93"; }) &&
+    child.els.btnChildRunStop.textContent.indexOf("COURIR") !== -1,
+    "pos=" + JSON.stringify(child.K1Soleil.state.pos) +
+    " fwdB=" + txOfType(child, 1, "B").length +
+    " phone=" + JSON.stringify(child.log.phonePlayLog.map(function (p) { return p.id; })) +
+    " log=" + child.K1Soleil.getLogText().slice(-700));
+  soundInvariants(child, "child_run keeps all sounds non-overlapping");
+
+  // Caught while still running: the last step ends with 0x0C BEFORE A points.
+  var caught = makePage({
+    deviceSpecs: [
+      { id: "A", name: "K1-ALPHA", clockMs: 80 },
+      { id: "B", name: "K1-BETA", clockMs: 80 }
+    ], chooser: ["A", "B"]
+  });
+  await caught.els.btnConnectBoth.click();
+  caught.K1Soleil.data.timing.walkBurstMs = 350;   // burst outlasts the blind window
+  caught.els.modeSelect.value = "child_run";
+  caught.els.roundsSelect.value = "1";
+  caught.els.chkSpokenVerdicts.checked = false;
+  var caughtP = caught.els.btnStartGame.click();
+  await waitFor(function () { return !caught.els.btnChildRunStop.disabled; }, "caught RUN button enabled");
+  await caught.els.btnChildRunStop.click();
+  await caughtP;
+  var bStops = txOfType(caught, 12, "B");
+  var aPoints = txOfType(caught, 23, "A").filter(function (e) {
+    return /^SpeAction\/soleil point /.test(e.text);
+  });
+  var lastBurstB = txOfType(caught, 1, "B").filter(function (e) {
+    return aPoints.length && e.t < aPoints[0].t;
+  }).slice(-1)[0];
+  var lastStopB = bStops.filter(function (s) { return lastBurstB && s.t >= lastBurstB.t && s.t < aPoints[0].t; })[0];
+  check("child_run caught: B finishes its step (0x0C) before A points, progress reset",
+    caught.K1Soleil.state.pos.B === 0 && lastStopB && aPoints.length >= 1 &&
+    lastStopB.t < aPoints[0].t && caught.K1Soleil.getLogText().indexOf("attrapé en pleine marche") !== -1,
+    "pos=" + JSON.stringify(caught.K1Soleil.state.pos) +
+    " lastBurst=" + (lastBurstB && lastBurstB.t) + " lastStop=" + (lastStopB && lastStopB.t) +
+    " point=" + (aPoints[0] && aPoints[0].t) +
+    " log=" + caught.K1Soleil.getLogText().slice(-700));
+  soundInvariants(caught, "caught child_run keeps all sounds non-overlapping");
+
+  // Emergency STOP during a forward burst: 0x0C right away, no other frame, blocks until ready.
+  var emerg = makePage({ deviceSpecs: [{ id: "A", name: "K1-ALPHA" }], chooser: ["A"] });
+  await emerg.els.btnConnectSoleil.click();
+  emerg.K1Soleil.data.timing.walkBurstMs = 600;
+  var burstP = emerg.K1Soleil.runForwardBurst(emerg.K1Soleil.linkA).catch(function () { return "aborted"; });
+  await sleep(50);
+  await emerg.els.btnStop.click();
+  var stopFrame = txOfType(emerg, 12, "A").slice(-1)[0];
+  var burstRes = await burstP;
+  var afterStop = allTx(emerg).filter(function (e) { return e.t > stopFrame.t; });
+  check("red STOP during walk sends 0x0C and blocks all further frames until ready()",
+    stopFrame && burstRes === "aborted" && afterStop.length === 0 && emerg.K1Soleil.state.blocked,
+    "afterStop=" + afterStop.length + " blocked=" + emerg.K1Soleil.state.blocked);
+  await emerg.els.btnReady.click();
+  check("ready() re-arms after emergency stop during walk", emerg.K1Soleil.state.blocked === false);
+
+  // Failed 0x01 write: needsReconnect, no compensating 0x0C frame.
+  var fail = makePage({
+    deviceSpecs: [{ id: "A", name: "K1-ALPHA", failAllWritesType: 1 }], chooser: ["A"]
+  });
+  await fail.els.btnConnectSoleil.click();
+  var threw = false;
+  try { await fail.K1Soleil.runForwardBurst(fail.K1Soleil.linkA); } catch (e) { threw = true; }
+  check("failed 0x01 write => needsReconnect and no 0x0C sent",
+    threw && fail.K1Soleil.linkA.needsReconnect && txOfType(fail, 12).length === 0,
+    "threw=" + threw + " needsReconnect=" + fail.K1Soleil.linkA.needsReconnect +
+    " tx=" + JSON.stringify(allTx(fail).map(function (e) { return e.type; })));
+}
+
 (async function main() {
   console.log("checking " + HTML_PATH);
   await testCodecAndAllowlist();
@@ -1418,6 +1591,7 @@ async function testModesAndFallbacks() {
   await testVerdictsAndFinale();
   await testStopSoftStopAndDisconnect();
   await testModesAndFallbacks();
+  await testLocomotionAndRunModes();
   console.log("\n" + checks + " checks, " + (failures ? failures + " FAILURE(S)" : "ALL PASS"));
   process.exit(failures ? 1 : 0);
 })().catch(function (err) {
