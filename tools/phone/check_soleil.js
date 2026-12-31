@@ -1467,7 +1467,7 @@ async function testLocomotionAndRunModes() {
     }));
   soundInvariants(auto, "auto_run keeps all sounds non-overlapping");
 
-  // Expired countdown stops the race with the Soleil winning, zero walk frames.
+  // Expired countdown stops the race as a draw (no 100 %), zero walk frames.
   var timed = makePage({
     deviceSpecs: [
       { id: "A", name: "K1-ALPHA", clockMs: 80 },
@@ -1484,12 +1484,23 @@ async function testLocomotionAndRunModes() {
     set: function () {}
   });
   await timed.els.btnStartGame.click();
-  check("auto_run countdown expiry gives the win to the Soleil without racing",
-    timed.K1Soleil.state.lastResult && timed.K1Soleil.state.lastResult.winner === "soleil" &&
-    timed.K1Soleil.state.pos.B === 0 && timed.K1Soleil.state.walkBurstsTotal === 0,
+  check("auto_run countdown expiry is a draw at 0 % (no 100 %, no win, no racing)",
+    timed.K1Soleil.state.lastResult && timed.K1Soleil.state.lastResult.winner === "draw" &&
+    timed.K1Soleil.state.pos.B === 0 && timed.K1Soleil.state.walkBurstsTotal === 0 &&
+    timed.els.caption.textContent.indexOf("Match nul") !== -1 &&
+    !txOfType(timed, 23).some(function (e) { return /Celebrate/.test(e.text); }) &&
+    effectClusters(timed.log).length === 0 &&
+    !["2020", "2021", "2108", "2109"].some(function (id) {
+      return txOfType(timed, 25).some(function (e) { return e.text === "02/" + id; }) ||
+             timed.log.phonePlayLog.some(function (p) { return p.id === id; });
+    }),
     "lastResult=" + JSON.stringify(timed.K1Soleil.state.lastResult) +
     " pos=" + JSON.stringify(timed.K1Soleil.state.pos) +
-    " bursts=" + timed.K1Soleil.state.walkBurstsTotal);
+    " bursts=" + timed.K1Soleil.state.walkBurstsTotal +
+    " caption=" + timed.els.caption.textContent +
+    " tx19=" + JSON.stringify(txOfType(timed, 25).map(function (e) { return e.text; })) +
+    " phone=" + JSON.stringify(timed.log.phonePlayLog.map(function (p) { return p.id; })));
+  soundInvariants(timed, "auto_run countdown draw keeps all sounds non-overlapping");
 
   // Child-controlled RUN/STOP: A is the autonomous Soleil, phone plays « Soleil ! ».
   var child = makePage({
@@ -1511,9 +1522,12 @@ async function testLocomotionAndRunModes() {
     child.K1Soleil.state.pos.B > 0 && txOfType(child, 1, "B").length >= 1 &&
     child.log.phonePlayLog.some(function (p) { return /^20(5[1-4])$/.test(p.id); }) &&
     child.log.phonePlayLog.some(function (p) { return p.id === "92" || p.id === "93"; }) &&
-    child.els.btnChildRunStop.textContent.indexOf("COURIR") !== -1,
+    child.els.btnChildRunStop.textContent.indexOf("STOP B") !== -1 &&
+    child.K1Soleil.state.childRunWanted === true,
     "pos=" + JSON.stringify(child.K1Soleil.state.pos) +
     " fwdB=" + txOfType(child, 1, "B").length +
+    " btn=" + child.els.btnChildRunStop.textContent +
+    " wanted=" + child.K1Soleil.state.childRunWanted +
     " phone=" + JSON.stringify(child.log.phonePlayLog.map(function (p) { return p.id; })) +
     " log=" + child.K1Soleil.getLogText().slice(-700));
   soundInvariants(child, "child_run keeps all sounds non-overlapping");
@@ -1585,6 +1599,86 @@ async function testLocomotionAndRunModes() {
     " point=" + (aPoints[0] && aPoints[0].t) +
     " log=" + caught.K1Soleil.getLogText().slice(-700));
   soundInvariants(caught, "caught child_run keeps all sounds non-overlapping");
+
+  // The child's RUN/STOP button mirrors their toggle: it must NOT flip back to
+  // green automatically at T_soleil when STOP was never clicked, and B keeps
+  // starting each round until STOP is actually pressed.
+  var armed = makePage({
+    deviceSpecs: [
+      { id: "A", name: "K1-ALPHA", clockMs: 80 },
+      { id: "B", name: "K1-BETA", clockMs: 80 }
+    ], chooser: ["A", "B"]
+  });
+  await armed.els.btnConnectBoth.click();
+  armed.K1Soleil.data.timing.walkBurstMs = 1200;   // caught every round
+  armed.els.modeSelect.value = "child_run";
+  armed.K1Soleil.data.timing.extraPauseMinS = 0.05;
+  armed.K1Soleil.data.timing.extraPauseMaxS = 0.10;
+  armed.els.roundsSelect.value = "3";
+  armed.els.chkSpokenVerdicts.checked = false;
+  var armedP = armed.els.btnStartGame.click();
+  await waitFor(function () { return !armed.els.btnChildRunStop.disabled; }, "armed RUN button enabled");
+  await armed.els.btnChildRunStop.click();         // arm RUN once, never click STOP
+  var redAfterPoint = false;
+  var scan = setInterval(function () {
+    if (txOfType(armed, 23, "A").some(function (e) { return /^SpeAction\/soleil point /.test(e.text); }) &&
+        armed.els.btnChildRunStop.textContent.indexOf("STOP B") !== -1 &&
+        armed.els.btnChildRunStop.className.indexOf("danger") !== -1) {
+      redAfterPoint = true;
+    }
+  }, 15);
+  await armedP;
+  clearInterval(scan);
+  check("child_run RUN button stays red across rounds without a STOP click",
+    armed.K1Soleil.state.round === 3 && redAfterPoint &&
+    armed.els.btnChildRunStop.textContent.indexOf("STOP B") !== -1 &&
+    armed.els.btnChildRunStop.className.indexOf("danger") !== -1 &&
+    armed.K1Soleil.state.childRunWanted === true &&
+    txOfType(armed, 1, "B").length >= 3,
+    "round=" + armed.K1Soleil.state.round +
+    " fwdB=" + txOfType(armed, 1, "B").length +
+    " btn=" + armed.els.btnChildRunStop.textContent +
+    " wanted=" + armed.K1Soleil.state.childRunWanted +
+    " log=" + armed.K1Soleil.getLogText().slice(-600));
+  await armed.els.btnChildRunStop.click();         // explicit STOP B
+  check("child STOP B flips the button back to green COURIR (B)",
+    armed.K1Soleil.state.childRunWanted === false &&
+    armed.els.btnChildRunStop.textContent.indexOf("COURIR") !== -1 &&
+    armed.els.btnChildRunStop.className.indexOf("ok") !== -1,
+    "btn=" + armed.els.btnChildRunStop.textContent +
+    " wanted=" + armed.K1Soleil.state.childRunWanted);
+  soundInvariants(armed, "armed child_run keeps all sounds non-overlapping");
+
+  // If B never moves, 0 % must NOT be reported as a win: only 100 % wins.
+  var idle = makePage({
+    deviceSpecs: [
+      { id: "A", name: "K1-ALPHA", clockMs: 80 },
+      { id: "B", name: "K1-BETA", clockMs: 80 }
+    ], chooser: ["A", "B"]
+  });
+  await idle.els.btnConnectBoth.click();
+  idle.els.modeSelect.value = "child_run";
+  idle.els.roundsSelect.value = "2";
+  idle.els.chkSpokenVerdicts.checked = false;
+  await idle.els.btnStartGame.click();
+  var winIds = ["2020", "2021", "2108", "2109"];
+  check("child_run with B never moving is a draw at 0 % (no win, no celebration)",
+    idle.K1Soleil.state.pos.B === 0 &&
+    idle.K1Soleil.state.lastResult && idle.K1Soleil.state.lastResult.winner === "draw" &&
+    txOfType(idle, 1, "B").length === 0 &&
+    idle.els.caption.textContent.indexOf("Match nul") !== -1 &&
+    !txOfType(idle, 23).some(function (e) { return /Celebrate/.test(e.text); }) &&
+    effectClusters(idle.log).length === 0 &&
+    !winIds.some(function (id) {
+      return txOfType(idle, 25).some(function (e) { return e.text === "02/" + id; }) ||
+             idle.log.phonePlayLog.some(function (p) { return p.id === id; });
+    }),
+    "lastResult=" + JSON.stringify(idle.K1Soleil.state.lastResult) +
+    " caption=" + idle.els.caption.textContent +
+    " tx23=" + JSON.stringify(txOfType(idle, 23).map(function (e) { return e.text; })) +
+    " tx25=" + JSON.stringify(txOfType(idle, 25).map(function (e) { return e.text; })) +
+    " phone=" + JSON.stringify(idle.log.phonePlayLog.map(function (p) { return p.id; })));
+  soundInvariants(idle, "idle child_run keeps all sounds non-overlapping");
 
   // Hardware-realistic timing: with a 2.0s burst and real chant/pause lengths,
   // B must be able to win an autonomous race (regression for "B always loses").

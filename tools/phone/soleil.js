@@ -839,16 +839,25 @@
     return ctrl;
   }
 
+  // The button mirrors the child's RUN/STOP toggle, never an automatic
+  // end-of-round reset: only a click (or stop / softStop / disconnect / mode
+  // change) changes childRunWanted. At T_soleil the runner is frozen for safety
+  // while RUN stays armed, so the button stays red until the child presses STOP.
   function updateChildRunButton() {
     var btn = $("btnChildRunStop");
     if (!btn) return;
     var active = state.childRunWanted;
-    btn.textContent = active ? "■ STOP B (avant « Soleil ! »)" : "▶ COURIR (B)";
+    var open = state.childRunOpen;
     btn.className = active ? "danger verdictBtn" : "ok verdictBtn";
+    btn.textContent = active
+      ? (open ? "■ STOP B (avant « Soleil ! »)" : "■ STOP B (RUN armé)")
+      : "▶ COURIR (B)";
     var txt = $("runStateText");
     if (txt) {
       txt.textContent = active
-        ? "Robot B avance pendant le chant : appuyez sur STOP B avant que le Soleil ne crie « Soleil ! »."
+        ? (open
+          ? "Robot B avance pendant le chant : appuyez sur STOP B avant que le Soleil ne crie « Soleil ! »."
+          : "RUN reste armé : B s'est arrêté au « Soleil ! » sans que vous ayez appuyé sur STOP. Appuyez sur STOP B pour désarmer, ou laissez RUN actif pour la manche suivante.")
         : "Appuyez sur « COURIR » avant ou pendant « Un, deux, trois » pour faire avancer Robot B, puis sur « STOP B » avant « Soleil ! ».";
     }
   }
@@ -860,21 +869,17 @@
       return false;
     }
     var ctrl = state.childRunCtrl;
-    if (state.gameRunning && (!ctrl || ctrl.frozen)) {
-      log("course de B indisponible (manche terminée)", "warn");
-      return false;
-    }
     state.childRunWanted = !state.childRunWanted;
     if (state.childRunWanted) {
       if (ctrl && state.childRunOpen) ctrl.start();
-      log(state.gameRunning
+      log(state.childRunOpen
         ? "enfant : RUN — Robot B avance vers le Soleil (0x01)"
-        : "enfant : RUN pré-armé pour la prochaine manche", "info");
+        : "enfant : RUN armé pour la prochaine manche", "info");
     } else {
       if (ctrl) { ctrl.stop(); ctrl.cut(); }
-      log(state.gameRunning
+      log(state.childRunOpen
         ? "enfant : STOP B — fin de l'impulsion en cours (0x0C)"
-        : "enfant : RUN désarmé", "info");
+        : "enfant : STOP B — RUN désarmé", "info");
     }
     updateChildRunButton();
     return true;
@@ -1667,8 +1672,8 @@
 
   var MODE_DESCRIPTIONS = {
     show: "Spectacle autonome à deux robots : le Soleil (A, voix Denise) chante la tête tournée puis crie « Soleil ! » en pointant. Le Robot B (voix Henri) avance virtuellement (barre 0→100 %, les deux robots restent sur place jambes neutres) grâce à des gestes muets. Si B termine son geste avant « Soleil ! », il gagne de l'avance ; s'il est surpris en plein geste, il est renvoyé à la ligne (ou recule de 20 % selon la règle).",
-    auto_run: "Course auto contre la montre : les deux robots jouent seuls et Robot B AVANCE VRAIMENT vers le Soleil par impulsions de marche avant (0x01 / 0x0C) pendant que A chante la tête tournée puis pointe en criant « Soleil ! ». Si B termine ses impulsions avant la pointe, il gagne du terrain ; s'il est encore en train de marcher à « Soleil ! », il est attrapé (retour à la ligne ou recul de 20 %). B gagne en touchant A avant la fin du chronomètre et des manches, sinon le Soleil gagne. Sol dégagé obligatoire.",
-    child_run: "Soleil automatique + Robot B commandé par l'enfant : A chante la tête tournée, le téléphone crie « Soleil ! » en même temps que la pointe, et l'enfant fait avancer B pour de vrai avec le bouton « ▶ COURIR (B) » / « ■ STOP B » (marche avant 0x01, arrêt 0x0C). Relâchez ou appuyez sur STOP avant « Soleil ! » : si B marche encore à la pointe, il est attrapé. B gagne en atteignant A avant la fin du chronomètre et des manches. Sol dégagé obligatoire.",
+    auto_run: "Course auto contre la montre : les deux robots jouent seuls et Robot B AVANCE VRAIMENT vers le Soleil par impulsions de marche avant (0x01 / 0x0C) pendant que A chante la tête tournée puis pointe en criant « Soleil ! ». Si B termine ses impulsions avant la pointe, il gagne du terrain ; s'il est encore en train de marcher à « Soleil ! », il est attrapé (retour à la ligne ou recul de 20 %). Seul 100 % de progression donne la victoire : si le chronomètre ou les manches s'épuisent avant, c'est match nul. Sol dégagé obligatoire.",
+    child_run: "Soleil automatique + Robot B commandé par l'enfant : A chante la tête tournée, le téléphone crie « Soleil ! » en même temps que la pointe, et l'enfant fait avancer B pour de vrai avec le bouton « ▶ COURIR (B) » / « ■ STOP B » (marche avant 0x01, arrêt 0x0C). Le bouton reflète votre choix RUN/STOP : il ne repasse pas tout seul au vert à la fin d'une manche, appuyez sur STOP B pour désarmer. Si B marche encore à « Soleil ! », il est attrapé. Seul 100 % de progression donne la victoire, sinon match nul. Sol dégagé obligatoire.",
     child_solo: "Un enfant joue contre le Soleil (A) : avancez physiquement quand A chante, et figez-vous dès que A pointe en criant « Soleil ! ». À chaque manche, indiquez sur le téléphone « Attrapé » ou « Immobile » (ou laissez le verdict automatique). Robot B n'est pas obligatoire : s'il est connecté, il encourage l'enfant avec des gestes silencieux pendant que A parle, et le félicite en Henri à la victoire.",
     child_race: "Course à deux vers le Soleil : l'enfant avance physiquement pendant que Robot B avance sur sa barre virtuelle (gestes silencieux). Les deux barres montent vers 100 % vers A. Le Soleil (A) juge les deux. En cas d'égalité parfaite sur la ligne d'arrivée, l'enfant gagne. Nécessite A et B.",
     manual: "Télécommande libre et mode arbitre humain. « Lancer » fait simplement annoncer les règles par A puis laisse la main à la télécommande ci-dessous (qui fonctionne de toute façon dès que A est connecté) : chant avec « Soleil ! » robot, chant seul en laissant la tête tournée (l'humain crie « Soleil ! » quand il veut puis clique sur Pointer), pointe muette ou sonore, tête gauche/droite, gestes silencieux au choix sur A ou B, voix, et marche avant réelle (0x01) sur A ou B."
@@ -1686,6 +1691,10 @@
     $("runSafetyWarn").hidden = !isRunMode(mode);
     $("autoVerdictRow").hidden = isRunMode(mode);
     $("runControlRow").hidden = !(mode === "child_run");
+    if (mode !== "child_run" && !state.gameRunning) {
+      state.childRunWanted = false;
+      state.childRunOpen = false;
+    }
     updateChildRunButton();
     if (!state.gameRunning) {
       state.activeMode = mode;
@@ -2265,7 +2274,7 @@
           if (attempt) { attempt.cancelled = true; attempt.roundOver = true; }
           if (opts.runnerB) opts.runnerB.freeze();
           if (opts.childRun) {
-            state.childRunWanted = false;
+            // Keep the child's RUN/STOP choice; only the round window closes.
             state.childRunOpen = false;
             updateChildRunButton();
           }
@@ -2317,7 +2326,8 @@
               caught: caught
             };
             if (opts.childRun) {
-              state.childRunWanted = false;
+              // T_soleil freezes the runner for safety but does NOT toggle the
+              // child's RUN/STOP choice; the button must keep reflecting intent.
               state.childRunOpen = false;
               updateChildRunButton();
             }
@@ -2358,7 +2368,6 @@
         if (attempt) { attempt.cancelled = true; attempt.roundOver = true; }
         if (opts.runnerB) opts.runnerB.freeze();
         if (opts.childRun) {
-          state.childRunWanted = false;
           state.childRunOpen = false;
           updateChildRunButton();
         }
@@ -2710,8 +2719,9 @@
         " impulsions propres) → " + (nextB * 100).toFixed(0) + " %", "info");
     if (nextB >= 1 - 1e-9) return { winner: "B" };
     if (state.runDeadlineMs && now() >= state.runDeadlineMs) {
-      log("chronomètre écoulé : le Soleil tient la ligne", "info");
-      return { winner: "soleil", timeUp: true };
+      log("chronomètre écoulé à " + (nextB * 100).toFixed(0) +
+          " % : personne n'a atteint 100 %, match nul", "info");
+      return { winner: "draw", timeUp: true };
     }
     var lineId = oc === "caught" ? String(pick(DATA.pools.caught))
       : oc === "clean" ? (nextB >= 0.55 ? String(pick(DATA.pools.tension)) : "2015")
@@ -2755,24 +2765,30 @@
   function winSequence(winner, gameSeq) {
     gameCheck(gameSeq);
     var a = state.links.A, b = state.links.B;
-    var lineId = winner === "soleil" ? "2022" : String(pick(DATA.pools.wins));
+    // Only 100 % progress wins. Time / round expiry is a draw: no victory
+    // line, no celebration, no fanfare, just a neutral "Ouf, quel match !".
+    var isDraw = winner === "draw";
+    var lineId = isDraw ? "2022" : String(pick(DATA.pools.wins));
     var title = winner === "child" ? "Victoire de l'enfant !"
               : winner === "B" ? "Robot B touche le Soleil !"
-              : "Le Soleil tient la ligne !";
+              : "Match nul : personne n'a atteint 100 %";
     setCaption(title, "done");
-    setStageState("victoire", "ok");
-    setStageSub("tout le monde peut souffler — célébration");
+    setStageState(isDraw ? "terminé" : "victoire", isDraw ? "warn" : "ok");
+    setStageSub(isDraw
+      ? "fin de partie sans vainqueur — seul 100 % donne la victoire"
+      : "tout le monde peut souffler — célébration");
 
     var burst = [speak(a, lineId, {})];
     // B's celebration during A's line is ALWAYS a silent clone (fc fc tags).
-    if (isLinkUp(b)) burst.push(doAction(b, DATA.silentClones["Celebrate"], {}));
+    if (!isDraw && isLinkUp(b)) burst.push(doAction(b, DATA.silentClones["Celebrate"], {}));
 
     return Promise.all(burst).then(function () {
       gameCheck(gameSeq);
-      // A returns to standing neutral after its own win line.
+      // A returns to standing neutral after its own line (no walk).
       return doAction(a, DATA.scripts["soleil neutral"], {});
     }).then(function () {
       gameCheck(gameSeq);
+      if (isDraw) return null;
       if (winner === "child" && isLinkUp(b)) {
         // Henri congratulates the winning child (sequential: nobody speaking now).
         return speak(b, "2109", {}).then(function () { gameCheck(gameSeq); });
@@ -2783,6 +2799,7 @@
       return null;
     }).then(function () {
       gameCheck(gameSeq);
+      if (isDraw) return null;
       // Finale inside ONE shared audioChain section, one taskChain per link:
       // - phone mode: robots run the silent Celebrate clone (no tags needed on
       //   card) together with the phone fanfare.
@@ -2915,8 +2932,9 @@
             for (var r = 1; r <= maxRounds; r++) {
               gameCheck(mySeq);
               if (state.runDeadlineMs && now() >= state.runDeadlineMs) {
-                log("chronomètre écoulé avant la manche " + r + " : le Soleil tient la ligne", "info");
-                winner = "soleil";
+                log("chronomètre écoulé avant la manche " + r + " à " +
+                    (state.pos.B * 100).toFixed(0) + " % : match nul, personne n'a atteint 100 %", "info");
+                winner = "draw";
                 break;
               }
               state.round = r;
@@ -2943,7 +2961,10 @@
               }
             }
 
-            if (!winner) winner = "soleil";
+            // In real-run modes 100 % is the ONLY win condition: time/round cap
+            // without 100 % ends in a draw (no "Soleil wins" at 0 %). Virtual
+            // show modes still close with the usual Soleil-held-the-line finale.
+            if (!winner) winner = isRunMode(mode) ? "draw" : "soleil";
             await winSequence(winner, mySeq);
             gameCheck(mySeq);
             state.lastResult = {
@@ -2951,9 +2972,12 @@
               rounds: state.round,
               pos: { child: state.pos.child, B: state.pos.B }
             };
-            setCaption(winner === "soleil" ? "Le Soleil tient la ligne !" : "Victoire !", "done");
+            setCaption(winner === "draw" ? "Match nul : aucun 100 %" : "Victoire !", "done");
             setStageSub("partie terminée — relancez quand vous voulez");
-            log("partie terminée : gagnant = " + winner + " en " + state.round + " manche(s)", "ok");
+            log("partie terminée : " +
+                (winner === "draw"
+                  ? "match nul en " + state.round + " manche(s) — personne n'a atteint 100 %"
+                  : "gagnant = " + winner + " en " + state.round + " manche(s)"), "ok");
             return true;
           } catch (err) {
             if (err && err.k1Kind === "softstop") {
@@ -2982,7 +3006,8 @@
               clearInterval(state.runClockTimer);
               state.runClockTimer = null;
             }
-            state.childRunWanted = false;
+            // Do not auto-clear childRunWanted: the button must keep showing
+            // the child's RUN/STOP choice until they actually press STOP.
             state.childRunOpen = false;
             if (state.childRunCtrl) state.childRunCtrl.stop();
             if (state.gameSeq === mySeq) {

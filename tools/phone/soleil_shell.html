@@ -297,7 +297,7 @@
           <option value="180">180 secondes</option>
         </select>
       </label>
-      <p class="hint">Le chronomètre et le nombre de manches limitent la course ; si B atteint 100 % avant la fin, B gagne, sinon le Soleil tient la ligne. À chaque manche, B avance par impulsions réelles (<code>0x01</code> puis <code>0x0C</code>), jamais pendant la pointe.</p>
+      <p class="hint">Le chronomètre et le nombre de manches limitent la course ; <b>seul 100 % de progression donne la victoire</b> (B touche le Soleil). Si B n'a pas bougé ou n'atteint pas 100 % à la fin, c'est match nul, pas une victoire du Soleil. À chaque manche, B avance par impulsions réelles (<code>0x01</code> puis <code>0x0C</code>), jamais pendant la pointe.</p>
     </div>
 
     <div class="row">
@@ -329,7 +329,7 @@
     </div>
 
     <div id="runControlRow" hidden>
-      <p class="hint" id="runStateText">Appuyez sur « COURIR » avant ou pendant « Un, deux, trois » pour faire avancer Robot B, puis sur « STOP B » avant « Soleil ! ».</p>
+      <p class="hint" id="runStateText">Appuyez sur « COURIR » avant ou pendant « Un, deux, trois » pour faire avancer Robot B, puis sur « STOP B » avant « Soleil ! ». Le bouton reste rouge tant que vous n'avez pas appuyé sur STOP B.</p>
       <div class="row">
         <button id="btnChildRunStop" class="ok verdictBtn">▶ COURIR (B)</button>
       </div>
